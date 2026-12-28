@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>vinyldock</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <div id="record" aria-hidden="true">
+        <img id="art" alt="" hidden />
+        <span class="spindle"></span>
+      </div>
+
+      <section class="info">
+        <h1 id="title">Nothing playing</h1>
+        <p id="artist">Play a song in Spotify, Apple Music or a browser.</p>
+        <p id="source"></p>
+      </section>
+
+      <div class="timeline">
+        <span id="position">0:00</span>
+        <div class="bar"><div id="fill"></div></div>
+        <span id="duration">0:00</span>
+      </div>
+
+      <nav>
+        <button id="previous" type="button" aria-label="Previous song" disabled>⏮</button>
+        <button id="toggle" type="button" aria-label="Play or pause" disabled>▶</button>
+        <button id="next" type="button" aria-label="Next song" disabled>⏭</button>
+      </nav>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

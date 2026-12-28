@@ -1,0 +1,82 @@
+const { invoke } = window.__TAURI__.core;
+const $ = (id) => document.getElementById(id);
+
+const buttons = ["previous", "toggle", "next"].map($);
+let trackKey = "";
+let artworkTries = 0;
+
+function clock(ms) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function sourceName(app) {
+  const known = [
+    ["spotify", "Spotify"],
+    ["applemusic", "Apple Music"],
+    ["chrome", "Chrome"],
+    ["msedge", "Edge"],
+    ["firefox", "Firefox"],
+  ];
+  const match = known.find(([part]) => app.toLowerCase().includes(part));
+  return match ? match[1] : app.replace(/\.exe$/i, "");
+}
+
+function render(track) {
+  $("title").textContent = track?.title || "Nothing playing";
+  $("artist").textContent = track
+    ? track.artist
+    : "Play a song in Spotify, Apple Music or a browser.";
+  $("source").textContent = track ? sourceName(track.app) : "";
+  $("position").textContent = clock(track?.positionMs ?? 0);
+  $("duration").textContent = clock(track?.durationMs ?? 0);
+  const done = track?.durationMs ? track.positionMs / track.durationMs : 0;
+  $("fill").style.width = `${done * 100}%`;
+  $("record").classList.toggle("playing", Boolean(track?.playing));
+  $("toggle").textContent = track?.playing ? "⏸" : "▶";
+  buttons.forEach((button) => (button.disabled = !track));
+}
+
+// Players often publish the new cover a moment after the new title,
+// so ask again for a few polls after the song changes.
+async function updateArtwork(track) {
+  const key = track ? `${track.app}|${track.title}|${track.artist}` : "";
+  if (key !== trackKey) {
+    trackKey = key;
+    artworkTries = 3;
+    $("art").hidden = true;
+  }
+  if (!track || artworkTries === 0) return;
+  artworkTries -= 1;
+  const url = await invoke("artwork");
+  if (url && key === trackKey) {
+    $("art").src = url;
+    $("art").hidden = false;
+  }
+}
+
+async function refresh() {
+  try {
+    const track = await invoke("now_playing");
+    render(track);
+    await updateArtwork(track);
+  } catch (error) {
+    render(null);
+    $("artist").textContent = `Could not read media controls: ${error}`;
+  }
+}
+
+// Wait for each poll to finish before scheduling the next, so they never pile up.
+async function poll() {
+  await refresh();
+  setTimeout(poll, 1000);
+}
+
+for (const button of buttons) {
+  button.addEventListener("click", async () => {
+    await invoke("control", { action: button.id });
+    setTimeout(refresh, 200);
+  });
+}
+
+poll();
