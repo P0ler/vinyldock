@@ -1,48 +1,130 @@
-/* One player bar for every theme, after Spotify's: cover and song on the left,
-   controls over the song bar in the middle, the rest on the right. The long
-   selectors are there to outrank each theme's own dock styles. */
+/* The player bar, after Spotify's, the same on every page and theme, with its
+   queue and settings panels (dock.js). The id outranks each theme's own rules;
+   !important holds off the themes that hide the controls when idle. */
 
-html body[data-theme] main {
+:root { --bar: 88px; }
+
+html body > main#vd-bar#vd-bar {
+  position: fixed !important;
+  inset: auto 0 0 0;
+  z-index: 21 !important;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 0.8fr);
-  grid-template-areas: "art info controls extra" "art info bar extra";
+  grid-template-columns: minmax(180px, 3fr) minmax(0, 4fr) minmax(180px, 3fr);
+  grid-template-areas: none;
   align-items: center;
-  column-gap: 14px;
-  row-gap: 2px;
-  width: min(calc(100% - 128px), 820px);
-  height: auto;
-  margin: 0 0 12px;
-  padding: 10px 16px 10px 10px;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: var(--bar);
+  margin: 0;
+  padding: 0 16px;
   border: none;
-  border-radius: 12px;
-  background: #121212eb;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
   backdrop-filter: none;
-  box-shadow: 0 8px 28px #0008;
-  text-align: left;
   color: #fff;
+  text-align: left;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  translate: none !important;
+  animation: none !important;
+  cursor: auto;
 }
-html body[data-theme] main #record { grid-area: art; width: 56px; margin: 0; border-radius: 6px; }
-html body[data-theme] main :is(#record::after, #art) { border-radius: 6px; }
-html body[data-theme] main .info { grid-area: info; min-width: 0; }
-html body[data-theme] main :is(h1, #artist) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html body[data-theme] main h1 { font-size: 0.875rem; font-weight: 600; }
-html body[data-theme] main #artist { margin: 2px 0 0; font-size: 0.72rem; color: #b3b3b3; }
+/* The lyrics section stays in the page for its buttons and for other scripts. */
+html body > main#vd-bar#vd-bar > .lyrics { display: none; }
 
-/* Controls: grey skip arrows around a white round play button. */
-html body[data-theme] main nav { grid-area: controls; justify-content: center; gap: 14px; }
-html body[data-theme] main nav button {
+/* Left: cover, song, heart. */
+html body > main#vd-bar#vd-bar .vdk-left { display: flex; align-items: center; min-width: 0; gap: 14px; }
+html body > main#vd-bar#vd-bar #record {
   position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border-radius: 4px;
+  background: #282828;
+  box-shadow: none;
+  animation: none !important;
+}
+html body > main#vd-bar#vd-bar #record::after { display: none; }
+html body > main#vd-bar#vd-bar #art:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  object-fit: cover;
+}
+html body > main#vd-bar#vd-bar :is(.spindle, #source) { display: none; }
+html body > main#vd-bar#vd-bar .info { flex: 0 1 auto; min-width: 0; margin: 0; text-align: left; }
+html body > main#vd-bar#vd-bar :is(#title, #artist) {
+  overflow: hidden;
+  margin: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+  text-shadow: none;
+}
+html body > main#vd-bar#vd-bar #title { font-size: 0.875rem; font-weight: 500; line-height: 1.3; color: #fff; }
+html body > main#vd-bar#vd-bar #artist { margin-top: 2px; font-size: 0.72rem; color: #b3b3b3; }
+html body > main#vd-bar#vd-bar.vdk-empty :is(#record, .info) { visibility: hidden; }
+
+/* Every quiet button on the bar. */
+html body > main#vd-bar#vd-bar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
   width: 32px;
   height: 32px;
+  margin: 0;
   padding: 0;
   border: none;
   border-radius: 50%;
   background: none;
-  font-size: 0; /* The glyphs are replaced by the shapes below. */
+  box-shadow: none;
   color: #b3b3b3;
-  transition: color 0.12s, transform 0.12s;
+  cursor: pointer;
 }
-html body[data-theme] main nav button::before {
+html body > main#vd-bar#vd-bar button[hidden] { display: none; }
+html body > main#vd-bar#vd-bar button:disabled { opacity: 0.4; cursor: default; }
+html body > main#vd-bar#vd-bar button:hover:enabled { background: none; color: #fff; filter: none; }
+html body > main#vd-bar#vd-bar button[aria-pressed="true"] { color: #1ed760; }
+html body > main#vd-bar#vd-bar .vdk-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+html body > main#vd-bar#vd-bar #vdk-heart[aria-pressed="true"] svg { fill: currentColor; }
+/* A dot under shuffle and repeat when on; "1" on repeat one. */
+html body > main#vd-bar#vd-bar :is(#vdk-shuffle, #vdk-repeat)[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 14px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+html body > main#vd-bar#vd-bar #vdk-repeat[data-mode="one"]::before {
+  content: "1";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #000;
+  font-size: 0.55rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* Centre: transport over the song bar. */
+html body > main#vd-bar#vd-bar .vdk-centre { display: flex; flex-direction: column; justify-self: center; gap: 6px; width: 100%; max-width: 722px; min-width: 0; }
+html body > main#vd-bar#vd-bar nav { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 0; }
+html body > main#vd-bar#vd-bar :is(#previous, #toggle, #next) { font-size: 0; transform: none; }
+html body > main#vd-bar#vd-bar :is(#previous, #toggle, #next)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -52,85 +134,103 @@ html body[data-theme] main nav button::before {
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-html body[data-theme] main nav button:hover:enabled { color: #fff; filter: none; }
-html body[data-theme] main nav button:active:enabled { transform: scale(0.94); }
-html body[data-theme] main nav #toggle { background: #fff; color: #000; }
-html body[data-theme] main nav #toggle:hover:enabled { color: #000; transform: scale(1.06); }
-html body[data-theme] main nav #toggle::before { width: 14px; height: 14px; }
+html body > main#vd-bar#vd-bar #toggle { background: #fff; color: #000; }
+html body > main#vd-bar#vd-bar #toggle:hover:enabled { background: #fff; color: #000; transform: scale(1.06); }
 #previous { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M3%202h2v5l8-5v12l-8-5v5H3z%27/%3E%3C/svg%3E"); }
 #next { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M13%202h-2v5L3%202v12l8-5v5h2z%27/%3E%3C/svg%3E"); }
-#toggle { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M4%202.5v11l10-5.500z%27/%3E%3C/svg%3E"); }
-#toggle[data-playing="true"] { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M3.500%202.500h3v11h-3z%20M9.500%202.500h3v11h-3z%27/%3E%3C/svg%3E"); }
+#toggle { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M4%202.5v11l10-5.5z%27/%3E%3C/svg%3E"); }
+#toggle[data-playing="true"] { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M3.5%202.5h3v11h-3z%20M9.5%202.5h3v11h-3z%27/%3E%3C/svg%3E"); }
 
-/* Song bar with the time on each side; a round handle shows on hover. */
-html body[data-theme] main .timeline { grid-area: bar; gap: 8px; margin: 0; }
-html body[data-theme] main .timeline span {
-  display: block;
-  min-width: 2.6em;
-  text-align: center;
-  font-size: 0.68rem;
-  color: #a7a7a7;
-}
-html body[data-theme] main .bar { height: 4px; border-radius: 2px; background: #ffffff33; }
-html body[data-theme] main #fill { position: relative; border-radius: 2px; background: #fff; }
-html body[data-theme] main .bar:is(:hover, :focus-visible, :active) #fill { background: #1ed760; }
-html body[data-theme] main .bar:is(:hover, :focus-visible, :active) #fill::after {
+html body > main#vd-bar#vd-bar .timeline { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; }
+html body > main#vd-bar#vd-bar .timeline span { display: block; min-width: 2.8em; font-size: 0.68rem; text-align: center; color: #a7a7a7; }
+html body > main#vd-bar#vd-bar .timeline .bar { position: relative; flex: 1; height: 4px; border-radius: 2px; background: #ffffff4d; overflow: visible; cursor: pointer; touch-action: none; }
+/* A taller area to aim at than the 4px line. */
+html body > main#vd-bar#vd-bar .bar::before { content: ""; position: absolute; inset: -5px 0; }
+html body > main#vd-bar#vd-bar #fill { position: relative; height: 100%; border-radius: 2px; background: #fff; box-shadow: none; }
+html body > main#vd-bar#vd-bar .bar:is(:hover, :focus-visible, :active) #fill { background: #1ed760; }
+html body > main#vd-bar#vd-bar .bar:is(:hover, :focus-visible, :active) #fill::after {
   content: "";
   position: absolute;
-  right: -6px;
   top: -4px;
+  right: -6px;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   background: #fff;
 }
 
-/* Right side: Romanize. The pill has a keyboard shortcut instead of a button. */
-html body[data-theme] main .lyrics { grid-area: extra; flex: none; justify-self: end; margin: 0; }
-html body[data-theme] main :is(.lyrics-heading, .lyrics-badge, .lyrics-panel) { display: none; }
-html body[data-theme] main .lyrics-toggle:not(.lyrics-romanize) { display: none; }
-html body[data-theme] main .lyrics-romanize {
-  width: 32px;
-  height: 32px;
-  margin: 0;
+/* Right: lyrics, queue, volume, full screen. */
+html body > main#vd-bar#vd-bar .vdk-right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+html body > main#vd-bar#vd-bar #vdk-volume {
+  appearance: none;
+  flex: 0 1 93px;
+  min-width: 40px;
+  height: 16px;
+  margin: 0 8px 0 0;
   padding: 0;
   border: none;
-  border-radius: 50%;
   background: none;
-  font-size: 0;
-  color: #b3b3b3;
+  cursor: pointer;
+  --on: #fff;
 }
-html body[data-theme] main .lyrics-romanize::before { content: "Aa"; font-size: 0.85rem; font-weight: 700; }
-html body[data-theme] main .lyrics-romanize:hover { color: #fff; background: #ffffff14; }
-html body[data-theme] main .lyrics-romanize[aria-pressed="true"] { color: #1ed760; }
-
-/* Studio and Share: quiet round icons in the lower corners, like Themes above. */
-html body[data-theme] :is(#st-open, #vd-share-open):not([hidden]) {
-  display: grid;
-  place-items: center;
-  bottom: 14px;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: #121212cc;
-  color: #b3b3b3;
-  font-size: 0;
+html body > main#vd-bar#vd-bar #vdk-volume::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--on) var(--v), #ffffff4d var(--v));
 }
-html body[data-theme] #st-open { left: 14px; }
-html body[data-theme] #vd-share-open { right: 14px; }
-html body[data-theme] :is(#st-open, #vd-share-open):hover { color: #fff; background: #242424; }
-:is(#st-open, #vd-share-open) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+html body > main#vd-bar#vd-bar #vdk-volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; }
+html body > main#vd-bar#vd-bar #vdk-volume:is(:hover, :focus-visible, :active) { --on: #1ed760; }
+html body > main#vd-bar#vd-bar #vdk-volume:is(:hover, :focus-visible, :active)::-webkit-slider-thumb { opacity: 1; }
 
-/* A narrow window drops the middle column. */
-@media (max-width: 640px) {
-  html body[data-theme] main {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    grid-template-areas: "art info controls" "bar bar bar";
-    width: calc(100% - 24px);
-    margin-bottom: 60px;
-  }
-  html body[data-theme] main #record { width: 44px; }
-  html body[data-theme] main .lyrics { display: none; }
+/* The old floating buttons: Settings and the bar press them from script. */
+html body :is(#vd-open, #st-open, #vd-share-open, #br-open, #lv-open) { display: none !important; }
+
+/* Queue and settings. */
+.vdk-panel {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--bar) + 8px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--bar) - 56px);
+  padding: 8px;
+  border-radius: 8px;
+  background: #121212;
+  box-shadow: 0 12px 40px #000c;
+  color: #fff;
+  text-align: left;
+}
+.vdk-panel[hidden] { display: none; }
+#vdk-queue-panel { top: 40px; max-height: none; }
+.vdk-panel header { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 8px; }
+.vdk-panel h2 { margin: 0; font-size: 1rem; }
+.vdk-panel h3 { margin: 12px 8px 6px; font-size: 0.875rem; }
+.vdk-panel p { margin: 8px; font-size: 0.85rem; color: #b3b3b3; }
+.vdk-body { overflow-y: auto; min-height: 0; }
+html body .vdk-panel button { border: none; background: none; box-shadow: none; color: #fff; cursor: pointer; }
+html body .vdk-panel .vdk-close { width: 28px; height: 28px; padding: 0; border-radius: 50%; color: #b3b3b3; }
+html body .vdk-panel .vdk-row { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 8px; border-radius: 6px; text-align: left; }
+html body .vdk-panel button:hover:enabled { background: #ffffff1a; filter: none; }
+html body .vdk-panel button:disabled { opacity: 0.4; cursor: default; }
+.vdk-row img { flex: none; width: 40px; height: 40px; border-radius: 4px; object-fit: cover; }
+.vdk-text { min-width: 0; }
+.vdk-text > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vdk-title { flex: 1; font-size: 0.875rem; }
+.vdk-artist { font-size: 0.75rem; color: #b3b3b3; }
+.vdk-row[aria-current="true"] .vdk-title, .vdk-row[aria-pressed="true"] .vdk-state { color: #1ed760; }
+.vdk-state { font-size: 0.8rem; color: #b3b3b3; }
+
+/* Panels and notices from other scripts keep clear of the bar. */
+html body #vd-panel { z-index: 60; top: auto; bottom: calc(var(--bar) + 8px); max-height: calc(100vh - var(--bar) - 48px); }
+html body #st-drawer { bottom: var(--bar); }
+html body .lyrics-notice { bottom: calc(var(--bar) + 12px); }
+
+/* A narrow window keeps the song and the transport. */
+@media (max-width: 720px) {
+  html body > main#vd-bar#vd-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 8px; padding: 0 8px; }
+  html body > main#vd-bar#vd-bar :is(#vdk-volume, #vdk-mute, #vdk-full, #vdk-heart) { display: none; }
+  html body > main#vd-bar#vd-bar nav { gap: 2px; }
 }
