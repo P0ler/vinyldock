@@ -5,6 +5,7 @@
 mod dsp;
 mod files;
 mod artwork;
+mod wave;
 mod wordsync;
 mod lyrics;
 mod media;
@@ -116,6 +117,7 @@ fn main() {
             media::control,
             lyrics::lyrics,
             artwork::hires_artwork,
+            wave::wave_levels,
             set_pill,
             files::pick_files,
             system_audio::commands::system_audio_devices,

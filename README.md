@@ -48,3 +48,7 @@ Lyric lookups will send the song title and artist to [LRCLIB](https://lrclib.net
 | [FLOW.md](FLOW.md) | How data moves through the app |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+
+## Sound wave
+
+A wave around the window edges moves with whatever is playing, coloured from the cover. It listens to the default output through Windows loopback capture while the wave is on screen; nothing is saved or sent. Turn it off under Themes, Edge lights.

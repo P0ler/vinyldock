@@ -239,9 +239,10 @@
     // Windows rounds the window's own corners by about this much.
     ctx.roundRect(1, 1, w - 2, h - 2, 8);
     ctx.globalAlpha = breathe;
-    ctx.shadowColor = "#3f8cff";
+    const tint = window.VinylAccent?.[0] ?? "#6fb2ff";
+    ctx.shadowColor = tint;
     ctx.shadowBlur = 9;
-    ctx.strokeStyle = "#6fb2ff";
+    ctx.strokeStyle = tint;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();

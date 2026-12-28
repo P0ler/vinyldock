@@ -1,0 +1,9 @@
+/* The edge wave (wave.js): above the theme, below the buttons. */
+#wave {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

@@ -11,6 +11,7 @@
   ];
   const EDGES = [
     ["off", "Off"],
+    ["wave", "Sound wave"],
     ["pulse", "Pulse"],
     ["chase", "Chase"],
     ["rainbow", "Rainbow"],
@@ -21,7 +22,7 @@
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const look = { theme: "constellation", edge: "off" };
+  const look = { theme: "constellation", edge: "wave" };
   let playing = false;
   let time = 0;
   let last = 0;
@@ -33,6 +34,15 @@
     if (EDGES.some(([id]) => id === saved?.edge)) look.edge = saved.edge;
   } catch {
     // Missing or damaged storage: keep the defaults.
+  }
+  try {
+    // Show the wave once to people who saved a choice before it existed.
+    if (!localStorage.getItem("vinyldock:wave-added")) {
+      look.edge = "wave";
+      localStorage.setItem("vinyldock:wave-added", "1");
+    }
+  } catch {
+    // Without storage the default already applies.
   }
 
   function element(tag, props = {}, ...children) {
@@ -89,6 +99,7 @@
   function apply(change) {
     Object.assign(look, change);
     document.body.dataset.theme = look.theme;
+    document.body.dataset.edge = look.edge;
     for (const [button, isActive] of choices) button.setAttribute("aria-pressed", String(isActive()));
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(look));
@@ -122,7 +133,7 @@
   }
 
   function drawEdge() {
-    const lit = look.edge !== "off" && playing && getComputedStyle(edgeCanvas).display !== "none";
+    const lit = look.edge !== "off" && look.edge !== "wave" && playing && getComputedStyle(edgeCanvas).display !== "none";
     if (!lit) {
       if (edgeCanvas.width) edgeCanvas.width = 0; // Clears it and frees its memory.
       return;
