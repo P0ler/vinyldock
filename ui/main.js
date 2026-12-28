@@ -23,6 +23,7 @@ function sourceName(app) {
 }
 
 function render(track) {
+  window.dispatchEvent(new CustomEvent("vinyldock:track", { detail: track }));
   $("title").textContent = track?.title || "Nothing playing";
   $("artist").textContent = track
     ? track.artist

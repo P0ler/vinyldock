@@ -21,4 +21,4 @@ A Windows app that matches the features of [Repi](https://repi-app.pages.dev/), 
 
 ## Current state
 
-Stage 1 is built: the app shows the current song, cover art and position. The playback buttons and tray menu have not been checked by hand.
+Stages 1 to 3 are largely built: now playing, synced lyrics, floating pill and themes. Audio processing code is tested but not connected to playback. Playback buttons, tray menu, pill and most themes have not been checked by hand.
