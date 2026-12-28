@@ -1,0 +1,149 @@
+//! Reads and controls the current song through Windows media controls.
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSession as Session,
+    GlobalSystemMediaTransportControlsSessionManager as SessionManager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+};
+use windows::Storage::Streams::DataReader;
+
+/// 100-nanosecond ticks per millisecond, the unit Windows uses for time.
+const TICKS_PER_MS: i64 = 10_000;
+/// Milliseconds between 1601-01-01 (Windows epoch) and 1970-01-01 (Unix epoch).
+const EPOCH_GAP_MS: i64 = 11_644_473_600_000;
+const MAX_ARTWORK_BYTES: u64 = 8 * 1024 * 1024;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Track {
+    title: String,
+    artist: String,
+    album: String,
+    app: String,
+    playing: bool,
+    position_ms: i64,
+    duration_ms: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Toggle,
+    Next,
+    Previous,
+}
+
+/// The session Windows considers current, or `None` when nothing is playing.
+fn current_session() -> Result<Option<Session>, String> {
+    let manager = SessionManager::RequestAsync()
+        .and_then(|op| op.get())
+        .map_err(|e| e.to_string())?;
+    // Windows returns an error here when no app has a media session.
+    Ok(manager.GetCurrentSession().ok())
+}
+
+/// Windows reports the position as of its last update, so add the time since then.
+fn live_position(position: i64, duration: i64, updated: i64, now: i64, playing: bool) -> i64 {
+    let elapsed = if playing && updated > 0 {
+        (now - updated).max(0)
+    } else {
+        0
+    };
+    let live = (position + elapsed).max(0);
+    if duration > 0 {
+        live.min(duration)
+    } else {
+        live
+    }
+}
+
+fn now_ms() -> i64 {
+    let unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    unix + EPOCH_GAP_MS
+}
+
+fn read_track(session: &Session) -> windows::core::Result<Track> {
+    let props = session.TryGetMediaPropertiesAsync()?.get()?;
+    let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+    let timeline = session.GetTimelineProperties()?;
+    let start = timeline.StartTime()?.Duration;
+    let duration = (timeline.EndTime()?.Duration - start) / TICKS_PER_MS;
+    let position = (timeline.Position()?.Duration - start) / TICKS_PER_MS;
+    let updated = timeline.LastUpdatedTime()?.UniversalTime / TICKS_PER_MS;
+
+    Ok(Track {
+        title: props.Title()?.to_string(),
+        artist: props.Artist()?.to_string(),
+        album: props.AlbumTitle()?.to_string(),
+        app: session.SourceAppUserModelId()?.to_string(),
+        playing,
+        position_ms: live_position(position, duration, updated, now_ms(), playing),
+        duration_ms: duration.max(0),
+    })
+}
+
+fn read_artwork(session: &Session) -> windows::core::Result<Option<String>> {
+    let props = session.TryGetMediaPropertiesAsync()?.get()?;
+    let stream = props.Thumbnail()?.OpenReadAsync()?.get()?;
+    let size = stream.Size()?;
+    if size == 0 || size > MAX_ARTWORK_BYTES {
+        return Ok(None);
+    }
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
+    let loaded = reader.LoadAsync(size as u32)?.get()?;
+    let mut bytes = vec![0u8; loaded as usize];
+    reader.ReadBytes(&mut bytes)?;
+    let mime = stream.ContentType()?.to_string();
+    Ok(Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes))))
+}
+
+#[tauri::command(async)]
+pub fn now_playing() -> Result<Option<Track>, String> {
+    match current_session()? {
+        Some(session) => read_track(&session).map(Some).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// Cover art as a data URL. Many sources have none, which is not an error.
+#[tauri::command(async)]
+pub fn artwork() -> Result<Option<String>, String> {
+    Ok(current_session()?.and_then(|s| read_artwork(&s).ok().flatten()))
+}
+
+/// Returns whether the player accepted the command.
+#[tauri::command(async)]
+pub fn control(action: Action) -> Result<bool, String> {
+    let Some(session) = current_session()? else {
+        return Ok(false);
+    };
+    let request = match action {
+        Action::Toggle => session.TryTogglePlayPauseAsync(),
+        Action::Next => session.TrySkipNextAsync(),
+        Action::Previous => session.TrySkipPreviousAsync(),
+    };
+    request.and_then(|op| op.get()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::live_position;
+
+    #[test]
+    fn advances_only_while_playing() {
+        assert_eq!(live_position(1_000, 9_000, 500, 2_500, true), 3_000);
+        assert_eq!(live_position(1_000, 9_000, 500, 2_500, false), 1_000);
+    }
+
+    #[test]
+    fn stays_within_the_track() {
+        assert_eq!(live_position(8_000, 9_000, 1, 60_000, true), 9_000);
+        assert_eq!(live_position(-5, 0, 0, 100, true), 0);
+    }
+}
