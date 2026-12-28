@@ -1,0 +1,50 @@
+.lyrics { margin-top: 24px; text-align: center; }
+
+.lyrics-header { display: flex; align-items: center; gap: 10px; }
+.lyrics-heading { font-size: 0.9rem; }
+.lyrics-badge { color: var(--muted); font-size: 0.75rem; }
+
+.lyrics-toggle {
+  width: auto;
+  height: auto;
+  margin-left: auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.lyrics-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.lyrics-panel {
+  position: relative; /* Line offsets are measured from the panel. */
+  height: 220px;
+  margin-top: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid #ffffff22;
+  border-radius: 16px;
+  background: #ffffff08;
+  scrollbar-width: none;
+}
+
+.lyrics-line {
+  padding: 5px 0;
+  color: var(--muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  transition: color 0.2s;
+}
+
+.lyrics-line.current { color: var(--text); font-weight: 650; }
+.lyrics[data-state="unsynced"] .lyrics-line { color: var(--text); }
+
+.lyrics-message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) { .lyrics-line { transition: none; } }

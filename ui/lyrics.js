@@ -1,0 +1,212 @@
+// Lyrics panel for the main window. Listens for "vinyldock:track" from main.js,
+// asks Rust for lyrics and tells the pill window which line is being sung.
+(() => {
+  const { invoke } = window.__TAURI__.core;
+  const { emit } = window.__TAURI__.event;
+
+  const TICK_MS = 200;
+  const RESEND_MS = 1000; // A pill shown a moment ago fills within this time.
+  const RETRY_MS = 15000;
+  const SCROLL_PAUSE_MS = 4000;
+  const JITTER_MS = 300;
+  const DURATION_SLACK_MS = 3000;
+
+  let track = null;
+  let receivedAt = 0;
+  let trackKey = "";
+  let requestId = 0;
+  let requestedDuration = 0;
+  let retryAt = 0;
+  let lines = [];
+  let synced = false;
+  let current = -1;
+  let scrolledAt = -Infinity;
+  let pillVisible = false;
+  let sent = "";
+  let sentAt = 0;
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  const section = element("section", "lyrics");
+  section.setAttribute("aria-label", "Lyrics");
+  const header = element("div", "lyrics-header");
+  const heading = element("h2", "lyrics-heading", "Lyrics");
+  const badge = element("span", "lyrics-badge");
+  const pillButton = element("button", "lyrics-toggle", "Show pill");
+  pillButton.type = "button";
+  pillButton.setAttribute("aria-pressed", "false");
+  header.append(heading, badge, pillButton);
+  const panel = element("div", "lyrics-panel");
+  panel.tabIndex = 0;
+  section.append(header, panel);
+  document.querySelector("main").append(section);
+
+  function showMessage(state, message) {
+    lines = [];
+    synced = false;
+    current = -1;
+    section.dataset.state = state;
+    badge.textContent = "";
+    panel.replaceChildren(element("p", "lyrics-message", message));
+    panel.scrollTop = 0;
+  }
+
+  function showLyrics(result) {
+    const all = result?.lines ?? [];
+    const timed = result?.synced ? all.filter((line) => line.timeMs != null) : [];
+    synced = timed.length > 0;
+    const shown = synced ? timed.sort((a, b) => a.timeMs - b.timeMs) : all;
+    if (!shown.some((line) => line.text.trim())) {
+      showMessage("none", "No lyrics found for this song.");
+      return;
+    }
+    current = -1;
+    section.dataset.state = synced ? "synced" : "unsynced";
+    badge.textContent = synced ? "" : "Not synced";
+    lines = shown.map((line) => ({
+      timeMs: line.timeMs,
+      text: line.text,
+      node: element("p", "lyrics-line", line.text.trim() || (synced ? "♪" : " ")),
+    }));
+    panel.replaceChildren(...lines.map((line) => line.node));
+    panel.scrollTop = 0;
+    scrolledAt = -Infinity;
+    tick();
+  }
+
+  async function load() {
+    const id = ++requestId;
+    const { title, artist, album, durationMs } = track;
+    requestedDuration = durationMs;
+    retryAt = 0;
+    showMessage("loading", "Looking for lyrics…");
+    try {
+      const result = await invoke("lyrics", { title, artist, album, durationMs });
+      if (id === requestId) showLyrics(result);
+    } catch (error) {
+      if (id !== requestId) return;
+      console.warn("lyrics failed:", error);
+      retryAt = performance.now() + RETRY_MS;
+      showMessage("error", "Could not load lyrics. Trying again shortly.");
+    }
+  }
+
+  function position(now) {
+    const live = track.positionMs + (track.playing ? now - receivedAt : 0);
+    return track.durationMs > 0 ? Math.min(live, track.durationMs) : live;
+  }
+
+  function lineAt(ms) {
+    let index = -1;
+    while (index + 1 < lines.length && lines[index + 1].timeMs <= ms) index += 1;
+    // Small timing corrections must not make the highlight flicker backwards.
+    if (index === current - 1 && lines[current].timeMs - ms < JITTER_MS) return current;
+    return index;
+  }
+
+  function scrollToCurrent() {
+    const node = lines[current]?.node;
+    const top = node ? node.offsetTop - (panel.clientHeight - node.offsetHeight) / 2 : 0;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+  }
+
+  function highlight(index) {
+    lines[current]?.node.classList.remove("current");
+    lines[current]?.node.removeAttribute("aria-current");
+    current = index;
+    lines[current]?.node.classList.add("current");
+    lines[current]?.node.setAttribute("aria-current", "true");
+    if (performance.now() - scrolledAt > SCROLL_PAUSE_MS) scrollToCurrent();
+  }
+
+  function sendLine(now) {
+    const payload = {
+      text: synced ? (lines[current]?.text.trim() ?? "") : "",
+      title: track?.title ?? "",
+      playing: Boolean(track?.playing),
+    };
+    const key = JSON.stringify(payload);
+    if (key === sent && now - sentAt < RESEND_MS) return;
+    sent = key;
+    sentAt = now;
+    emit("pill-line", payload).catch((error) => console.warn("pill-line failed:", error));
+  }
+
+  // Themes that draw the words themselves need the line and its timing.
+  function shareLine(now) {
+    const line = synced ? lines[current] : null;
+    const detail = line && {
+      text: line.text.trim(),
+      nextText: lines[current + 1]?.text.trim() ?? "",
+      startMs: line.timeMs,
+      endMs: lines[current + 1]?.timeMs ?? line.timeMs + 4000,
+      positionMs: position(now),
+      playing: Boolean(track?.playing),
+    };
+    window.dispatchEvent(new CustomEvent("vinyldock:line", { detail }));
+  }
+
+  function tick() {
+    const now = performance.now();
+    if (track && synced) {
+      const index = lineAt(position(now));
+      if (index !== current) highlight(index);
+    }
+    sendLine(now);
+    shareLine(now);
+  }
+
+  window.addEventListener("vinyldock:track", ({ detail }) => {
+    track = detail?.title ? detail : null;
+    receivedAt = performance.now();
+    const key = track ? JSON.stringify([track.title, track.artist, track.album]) : "";
+    if (key !== trackKey) {
+      trackKey = key;
+      if (track) {
+        load();
+      } else {
+        requestId += 1; // Drop any answer still on its way.
+        retryAt = 0;
+        showMessage("idle", "Lyrics appear here when a song plays.");
+      }
+    } else if (track) {
+      // Players can report the length late, or the previous song's at first.
+      const changed =
+        track.durationMs > 0 &&
+        Math.abs(track.durationMs - requestedDuration) > DURATION_SLACK_MS;
+      if (changed || (retryAt && receivedAt >= retryAt)) load();
+    }
+    tick();
+  });
+
+  // Leave the panel where the reader put it for a few seconds.
+  for (const type of ["wheel", "pointerdown", "touchstart", "keydown"]) {
+    panel.addEventListener(type, () => (scrolledAt = performance.now()), { passive: true });
+  }
+
+  pillButton.addEventListener("click", async () => {
+    const visible = !pillVisible;
+    pillButton.disabled = true;
+    try {
+      await invoke("set_pill", { visible });
+      pillVisible = visible;
+      pillButton.textContent = visible ? "Hide pill" : "Show pill";
+      pillButton.setAttribute("aria-pressed", String(visible));
+      sent = ""; // Send the line again straight away.
+      tick();
+    } catch (error) {
+      console.warn("set_pill failed:", error);
+    } finally {
+      pillButton.disabled = false;
+    }
+  });
+
+  showMessage("idle", "Lyrics appear here when a song plays.");
+  setInterval(tick, TICK_MS);
+})();
