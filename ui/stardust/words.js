@@ -76,6 +76,14 @@
       const text = String(timed[i].text ?? "").replace(/[♪♫]/g, " ").trim();
       const words = split(text);
       if (!words.length) continue; // Blank lines only end the line before.
+      const sung = timed[i].words;
+      if (sung?.length) {
+        if (silentFrom !== null && start - silentFrom > GAP_MS) rest(silentFrom + LINGER_MS);
+        for (const word of sung) nodes.push({ text: word.text, t0: word.timeMs });
+        silentFrom = Math.min(sung.at(-1).timeMs + 900, timed[i + 1]?.timeMs ?? Infinity);
+        lineList.push({ text, t0: start, t1: silentFrom });
+        continue;
+      }
       let total = 0;
       const weights = words.map((word) => {
         const weight = beats(word);

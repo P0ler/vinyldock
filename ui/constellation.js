@@ -61,6 +61,13 @@
   // Lyric sources time whole lines, so each word's start is estimated: the line's
   // own length, shared out by syllables and capped across instrumental breaks.
   function schedule(words) {
+    // Real word timings, when the lyrics have them.
+    if (line?.words?.length) {
+      return line.words.map((word, i) => ({
+        start: word.timeMs - line.startMs,
+        length: Math.max((line.words[i + 1]?.timeMs ?? Math.min(line.endMs, word.timeMs + 700)) - word.timeMs, 1),
+      }));
+    }
     const beats = words.map((word) => {
       const bare = word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
       const vowels = bare.match(/[aeiouyàáâäãåæèéêëìíîïòóôöõøùúûü]+/g);
@@ -86,7 +93,8 @@
 
   function update() {
     // Only real lyrics make stars: during intros and pauses the cover stands alone.
-    const words = (line?.text ?? "").split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    const spoken = line?.words?.map((word) => word.text) ?? (line?.text ?? "").split(/\s+/);
+    const words = spoken.filter((word) => line?.words || /[\p{L}\p{N}]/u.test(word));
     if (words.length === 0) {
       if (figure) leaving = { figure, since: performance.now() };
       figure = null;

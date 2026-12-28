@@ -35,7 +35,7 @@
     if (line) {
       const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
       const span = Math.min(line.endMs - line.startMs, text.length * 90);
-      value = Math.min(Math.max(elapsed / Math.max(span, 1), 0), 1);
+      value = window.VinylSung?.(line, elapsed)?.share ?? Math.min(Math.max(elapsed / Math.max(span, 1), 0), 1);
     }
     sung = value < sung - 0.25 || value > sung ? value : sung;
     return sung;

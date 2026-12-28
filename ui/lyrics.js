@@ -60,7 +60,7 @@
   // The panel, pill and themes all get the text as it should be read.
   const readable = (text) => window.VinylRomanize?.(text) ?? text;
   const label = (text) => text.trim() || (synced ? "♪" : " ");
-  const timeline = () => (synced ? lines.map(({ timeMs, text }) => ({ timeMs, text })) : null);
+  const timeline = () => (synced ? lines.map(({ timeMs, text, words }) => ({ timeMs, text, words })) : null);
 
   function showMessage(state, message) {
     shareTimeline(null);
@@ -86,10 +86,11 @@
     section.dataset.state = synced ? "synced" : "unsynced";
     badge.textContent = synced ? "" : "Not synced";
     const shift = offsets()[trackKey] ?? 0;
-    lines = shown.map(({ timeMs, text: original }) => {
+    lines = shown.map(({ timeMs, text: original, words: timed }) => {
       const text = readable(original);
       const at = timeMs == null ? timeMs : timeMs - shift;
-      return { timeMs: at, original, text, node: element("p", "lyrics-line", label(text)) };
+      const words = timed?.map((w) => ({ timeMs: w.timeMs - shift, original: w.text, text: readable(w.text) }));
+      return { timeMs: at, original, text, words, node: element("p", "lyrics-line", label(text)) };
     });
     panel.replaceChildren(...lines.map((line) => line.node));
     shareTimeline(timeline());
@@ -114,6 +115,22 @@
       showMessage("error", "Could not load lyrics. Trying again shortly.");
     }
   }
+
+  // How far into a word-timed line the singing is: the word being sung and the
+  // share of the line's letters. Null when only the line is timed.
+  window.VinylSung = (line, elapsed) => {
+    const words = line?.words;
+    if (!words?.length) return null;
+    const at = line.startMs + elapsed;
+    const index = Math.max(words.findLastIndex((word) => word.timeMs <= at), 0);
+    const size = (word) => word.text.replace(/\s+/g, "").length;
+    const total = words.reduce((sum, word) => sum + size(word), 0);
+    const before = words.slice(0, index).reduce((sum, word) => sum + size(word), 0);
+    const until = words[index + 1]?.timeMs ?? line.endMs;
+    const length = Math.max(Math.min(until - words[index].timeMs, 600), 1);
+    const part = Math.min(Math.max((at - words[index].timeMs) / length, 0), 1);
+    return { index, share: (before + part * size(words[index])) / Math.max(total, 1) };
+  };
 
   function position(now) {
     const live = track.positionMs + (track.playing ? now - receivedAt : 0);
@@ -162,6 +179,7 @@
     const line = synced ? lines[current] : null;
     const detail = line && {
       text: line.text.trim(),
+      words: line.words,
       nextText: lines[current + 1]?.text.trim() ?? "",
       startMs: line.timeMs,
       endMs: lines[current + 1]?.timeMs ?? line.timeMs + 4000,
@@ -243,7 +261,10 @@
     } catch (error) {
       console.warn("lyrics offset not saved:", error);
     }
-    for (const line of lines) line.timeMs -= ms;
+    for (const line of lines) {
+      line.timeMs -= ms;
+      for (const word of line.words ?? []) word.timeMs -= ms;
+    }
     shareTimeline(timeline());
     notice.textContent = total ? `Lyrics ${Math.abs(total) / 1000}s ${total > 0 ? "earlier" : "later"}` : "Lyrics timing reset";
     notice.hidden = false;
@@ -275,6 +296,7 @@
     for (const line of lines) {
       line.text = readable(line.original);
       line.node.textContent = label(line.text);
+      for (const word of line.words ?? []) word.text = readable(word.original);
     }
     shareTimeline(timeline());
     // Line heights may have changed.

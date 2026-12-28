@@ -5,6 +5,7 @@
 mod dsp;
 mod files;
 mod artwork;
+mod wordsync;
 mod lyrics;
 mod media;
 mod player;

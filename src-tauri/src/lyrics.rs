@@ -1,5 +1,6 @@
 //! Looks up lyrics for the current song on LRCLIB (https://lrclib.net).
 
+use crate::wordsync::{self, Word};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -18,6 +19,9 @@ const MAX_CACHED_TRACKS: usize = 500;
 pub struct Line {
     time_ms: Option<i64>,
     text: String,
+    /// Start of each word; empty when only the line is timed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    words: Vec<Word>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -35,6 +39,8 @@ struct Record {
     instrumental: bool,
     plain_lyrics: Option<String>,
     synced_lyrics: Option<String>,
+    has_word_sync: bool,
+    lyricsfile: Option<String>,
 }
 
 /// Title, artist, album and duration in whole seconds.
@@ -113,6 +119,7 @@ fn parse_lrc(lrc: &str) -> Vec<Line> {
         .map(|(time, text)| Line {
             time_ms: Some(time.saturating_sub(offset).max(0)),
             text,
+            words: Vec::new(),
         })
         .collect()
 }
@@ -123,6 +130,14 @@ fn has_text(field: &Option<String>) -> bool {
 
 /// Synced lyrics when the record has them, otherwise plain ones.
 fn to_lyrics(record: &Record) -> Option<Lyrics> {
+    let word_file = record.lyricsfile.as_deref().filter(|_| record.has_word_sync);
+    if let Some(timed) = word_file.and_then(wordsync::parse) {
+        let lines = timed
+            .into_iter()
+            .map(|l| Line { time_ms: Some(l.time_ms), text: l.text, words: l.words })
+            .collect();
+        return Some(Lyrics { synced: true, lines });
+    }
     let lines = parse_lrc(record.synced_lyrics.as_deref().unwrap_or(""));
     if lines.iter().any(|line| !line.text.is_empty()) {
         let synced = true;
@@ -135,7 +150,7 @@ fn to_lyrics(record: &Record) -> Option<Lyrics> {
     let lines = plain
         .lines()
         .map(|line| (None, line.trim().to_string()))
-        .map(|(time_ms, text)| Line { time_ms, text })
+        .map(|(time_ms, text)| Line { time_ms, text, words: Vec::new() })
         .collect();
     let synced = false;
     Some(Lyrics { synced, lines })
@@ -151,13 +166,17 @@ fn choose(records: &[Record], duration_secs: i64) -> Option<&Record> {
             (true, None) => return None,
         };
         let unsynced = !has_text(&record.synced_lyrics);
-        (drift <= MAX_DRIFT_SECS).then_some((drift > SAME_RECORDING_SECS, unsynced, drift))
+        let other = drift > SAME_RECORDING_SECS;
+        let by_line = other || !record.has_word_sync;
+        (drift <= MAX_DRIFT_SECS).then_some((other, by_line, unsynced, drift))
     };
     records
         .iter()
         .filter(|r| has_text(&r.synced_lyrics) || has_text(&r.plain_lyrics))
         .filter_map(|r| rank(r).map(|key| (key, r)))
-        .min_by(|(a, _), (b, _)| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.total_cmp(&b.2)))
+        .min_by(|(a, _), (b, _)| {
+            (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)).then(a.3.total_cmp(&b.3))
+        })
         .map(|(_, record)| record)
 }
 
@@ -189,6 +208,7 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
         .build()
         .into();
     let mut params = vec![("track_name", title.as_str()), ("artist_name", artist)];
+    let mut exact_found = None;
 
     if *seconds > 0 {
         let duration = seconds.to_string();
@@ -199,16 +219,30 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
         exact.push(("duration", &duration));
         if let Ok(Some(record)) = request::<Record>(&agent, "get", &exact) {
             let found = to_lyrics(&record);
-            if found.is_some() || record.instrumental {
+            if record.instrumental || (found.is_some() && record.has_word_sync) {
                 return Ok(found);
             }
+            exact_found = found;
         }
     }
 
     // The album is left out: players often name it differently from LRCLIB.
     params.truncate(2);
-    let records: Vec<Record> = request(&agent, "search", &params)?.unwrap_or_default();
-    Ok(choose(&records, *seconds).and_then(to_lyrics))
+    let records: Result<Option<Vec<Record>>, String> = request(&agent, "search", &params);
+    let records = match records {
+        Ok(records) => records.unwrap_or_default(),
+        // The exact answer is still good if only the wider search failed.
+        Err(error) => return exact_found.map(Some).ok_or(error),
+    };
+    let best = choose(&records, *seconds);
+    // Swap the exact answer only for word timings of the same recording.
+    let better = best.filter(|r| {
+        r.has_word_sync && r.duration.is_some_and(|d| (d - *seconds as f64).abs() <= SAME_RECORDING_SECS)
+    });
+    if exact_found.is_some() && better.is_none() {
+        return Ok(exact_found);
+    }
+    Ok(better.or(best).and_then(to_lyrics).or(exact_found))
 }
 
 /// Lyrics for a track, or `None` when LRCLIB has none.
@@ -256,6 +290,7 @@ mod tests {
             instrumental: false,
             synced_lyrics: Some(synced.into()),
             plain_lyrics: Some(plain.into()),
+            ..Record::default()
         }
     }
 

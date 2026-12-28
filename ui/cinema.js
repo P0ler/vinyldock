@@ -157,6 +157,8 @@
   function sungLetters(text) {
     if (!line || reduced.matches) return Infinity; // A still picture shows the whole line lit.
     const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - lineAt : 0);
+    const exact = window.VinylSung?.(line, elapsed);
+    if (exact) return exact.share * text.replace(/\s+/g, "").length;
     const span = Math.min(line.endMs - line.startMs, text.length * 95);
     return Math.max(elapsed / Math.max(span, 1), 0) * text.replace(/\s+/g, "").length;
   }
