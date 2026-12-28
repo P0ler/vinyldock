@@ -8,7 +8,7 @@ Read [CONTEXT.md](CONTEXT.md) and [PLAN.md](PLAN.md) before changing anything.
 - Commit about every 400 lines of code. Keep each commit to one topic.
 - Push after every 5 commits.
 - Do not add attribution lines to commit messages or pull request descriptions.
-- Never commit secrets or build output.
+- Never commit secrets or build output. The one exception is the released `dist/vinyldock.exe`, which has the Google desktop client built in; update it only for a release.
 
 ## Code
 

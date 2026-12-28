@@ -21,4 +21,4 @@ git clone https://github.com/P0ler/vinyldock.git
 - Use only artwork, sounds and code you made or that are licensed for reuse, and record the license.
 - Do not copy assets, text or code from Repi or any other app.
 - Say so in the README if a change sends data off the device.
-- Never commit secrets.
+- Never commit secrets. The one exception is the released `dist/vinyldock.exe`, which has the Google desktop client built in.
