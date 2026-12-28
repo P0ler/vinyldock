@@ -12,12 +12,11 @@ Built with Rust and Tauri.
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](#contributors-wanted)
 
 [Download](https://github.com/P0ler/vinyldock/releases/latest) ·
 [Report a bug](https://github.com/P0ler/vinyldock/issues/new/choose) ·
-[Contribute](#contributors-wanted) ·
-[Architecture](docs/ARCHITECTURE.md)
+[Contribute](#contributors-wanted)
 
 ![A playlist in vinyldock](docs/screenshots/app.jpg)
 
@@ -41,7 +40,6 @@ Built with Rust and Tauri.
 - [Contributors wanted](#contributors-wanted)
 - [FAQ](#faq)
 - [Privacy](#privacy)
-- [Documentation](#documentation)
 
 ## Features
 
@@ -254,8 +252,6 @@ sequenceDiagram
     R-->>UI: Lines to show
 ```
 
-More diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
 ### Code breakdown
 
 Lines in the source files, including comments, blank lines and tests, counted on 28 December 2026 (about 17,800 in all).
@@ -274,7 +270,7 @@ pie showData title Lines of code by area
 
 ## Roadmap
 
-From [PLAN.md](PLAN.md). A stage is ticked only when it is finished.
+A stage is ticked only when it is finished.
 
 | Stage | State |
 |---|---|
@@ -306,7 +302,7 @@ vinyldock has a lot of code that nobody has tried by hand yet, so you can help a
 | Test the live wallpaper on different Windows versions | Windows | `src-tauri/src/wallpaper.rs` |
 | Add a GitHub Actions workflow that runs the tests on Windows | GitHub Actions | `scripts/dev.ps1` |
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+To contribute, open a pull request against `main`, with one topic per change, and be kind to each other.
 
 ## FAQ
 
@@ -342,20 +338,7 @@ vinyldock has no server of its own and no analytics code. It does send data to o
 - Copying a Spotify playlist by link requests its public page from Spotify.
 - On Windows, the animated window edges listen to your PC's sound output while on screen; none of it is saved or sent. On Linux and macOS they follow only vinyldock's own player.
 
-Report security problems as described in [SECURITY.md](SECURITY.md).
-
-## Documentation
-
-| File | Contents |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, data flows and stored data |
-| [PLAN.md](PLAN.md) | Stages and progress |
-| [CONTEXT.md](CONTEXT.md) | Goal, decisions and constraints |
-| [FLOW.md](FLOW.md) | How data moves through the app |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How we treat each other |
-| [SECURITY.md](SECURITY.md) | Reporting security problems |
-| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
+To report a security problem, open an issue that asks for a private contact, without any details.
 
 ## License
 

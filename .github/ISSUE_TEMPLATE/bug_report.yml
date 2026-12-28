@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Security problem? Do not post it here; see SECURITY.md. Never include tokens, passwords or client files."
+      value: "Security problem? Do not post details here; see Privacy in the README. Never include tokens, passwords or client files."
   - type: textarea
     id: what
     attributes:
