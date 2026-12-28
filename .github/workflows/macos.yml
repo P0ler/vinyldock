@@ -8,12 +8,17 @@ on:
     paths: ["src-tauri/**", "ui/**", ".github/workflows/macos.yml"]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # Writing is needed only to attach the packages to a release.
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +46,12 @@ jobs:
           ls -l screenshot.png || true
           kill $app
           cat run.log
+      - name: Attach the packages to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" src-tauri/target/release/bundle/dmg/*.dmg --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: vinyldock-macos-${{ matrix.chip }}
