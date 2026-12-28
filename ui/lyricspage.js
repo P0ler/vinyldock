@@ -41,6 +41,25 @@
     return [id, button];
   });
 
+  // Stands in for the hidden panel's button, which lyrics.js owns.
+  const source = document.querySelector(".lyrics-romanize");
+  const romanize = element("button", {
+    type: "button",
+    className: "lp-chip lp-romanize",
+    textContent: "Romanize",
+    title: "Romanize lyrics",
+  });
+  const mirrorRomanize = () => romanize.setAttribute("aria-pressed", source.getAttribute("aria-pressed"));
+  mirrorRomanize();
+  // The settings menu can change it too.
+  new MutationObserver(mirrorRomanize).observe(source, { attributeFilter: ["aria-pressed"] });
+  romanize.addEventListener("click", () => {
+    const top = scroller.scrollTop;
+    source.click();
+    // Plain lines are drawn afresh; keep the reader's place.
+    if (!timed.length) scroller.scrollTop = top;
+  });
+
   const collapse = element("button", { type: "button", className: "lp-collapse", title: "Close lyrics" });
   collapse.setAttribute("aria-label", "Close lyrics");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -61,6 +80,7 @@
     { className: "lp-head" },
     element("h2", { textContent: "Lyrics" }),
     chips,
+    romanize,
     collapse,
   );
   for (const node of [header, chips]) node.setAttribute("data-tauri-drag-region", "");
