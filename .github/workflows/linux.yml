@@ -20,7 +20,7 @@ jobs:
       - name: Install what Tauri and the audio code need
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev patchelf xvfb imagemagick
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev patchelf xvfb imagemagick x11-utils dbus-x11
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -31,11 +31,15 @@ jobs:
         run: npx --yes @tauri-apps/cli@2 build
       - name: Start it on a virtual screen
         run: |
-          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+          # There is no graphics card here, so WebKit must not ask for one.
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-launch --exit-with-session bash -c '
             src-tauri/target/release/vinyldock > run.log 2>&1 &
             app=$!
-            sleep 20
+            sleep 45
+            xwininfo -root -tree | grep -i vinyldock
             import -window root screenshot.png
+            identify -format "screenshot: %k colours, %b\n" screenshot.png
             kill -0 $app && kill $app
           ' || { cat run.log; exit 1; }
           cat run.log
