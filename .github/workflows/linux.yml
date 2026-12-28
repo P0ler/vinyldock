@@ -1,0 +1,52 @@
+# Builds, tests and packages vinyldock for Linux, and starts it once to see
+# that its window comes up.
+name: Linux
+
+on:
+  push:
+    branches: [main]
+    paths: ["src-tauri/**", "ui/**", ".github/workflows/linux.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what Tauri and the audio code need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev patchelf xvfb imagemagick
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Test
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Package
+        run: npx --yes @tauri-apps/cli@2 build
+      - name: Start it on a virtual screen
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+            src-tauri/target/release/vinyldock > run.log 2>&1 &
+            app=$!
+            sleep 20
+            import -window root screenshot.png
+            kill -0 $app && kill $app
+          ' || { cat run.log; exit 1; }
+          cat run.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vinyldock-linux
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png

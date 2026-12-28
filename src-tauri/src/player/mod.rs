@@ -127,7 +127,7 @@ impl Player {
     }
 
     /// Display levels (0..1) of the most recent output.
-    fn levels(&self) -> [f32; BANDS] {
+    pub(crate) fn levels(&self) -> [f32; BANDS] {
         let mut a = lock(&self.analyser);
         let a = &mut *a;
         let rate = self.shared.output_rate.load(Relaxed);

@@ -60,6 +60,7 @@ fn client(app: &AppHandle) -> Option<Client> {
     })
 }
 
+#[cfg(windows)]
 /// Encrypts for this Windows user, or undoes it.
 pub(crate) fn guard(data: &[u8], lock: bool) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
@@ -78,6 +79,22 @@ pub(crate) fn guard(data: &[u8], lock: bool) -> Result<Vec<u8>, String> {
         LocalFree(Some(HLOCAL(output.pbData.cast())));
         Ok(bytes)
     }
+}
+
+/// There is no DPAPI here: the file is left readable by its owner alone (see
+/// `write_private`), not encrypted.
+#[cfg(not(windows))]
+pub(crate) fn guard(data: &[u8], _lock: bool) -> Result<Vec<u8>, String> {
+    Ok(data.to_vec())
+}
+
+/// Writes a sign-in file that only this user may read.
+pub(crate) fn write_private(path: &std::path::Path, data: &[u8]) -> Result<(), String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path).and_then(|mut file| file.write_all(data)).map_err(|e| e.to_string())
 }
 
 /// The long-lived token that stands for the sign-in.
@@ -116,12 +133,16 @@ pub(crate) fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
 }
 
-/// Windows opens it in the default browser, with no shell to misread it.
+/// Opens the default browser, with no shell to misread the address.
 pub(crate) fn open_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn()
-        .map_err(|e| format!("the browser did not open: {e}"))?;
+    let mut command = if cfg!(windows) {
+        let mut command = std::process::Command::new("rundll32");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command.arg(url).spawn().map_err(|e| format!("the browser did not open: {e}"))?;
     Ok(())
 }
 
@@ -179,7 +200,7 @@ fn keep(app: &AppHandle, answer: &Value) -> Result<(), String> {
     if let Some(refresh) = answer["refresh_token"].as_str() {
         let path = file(app, "google_token")?;
         std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
-        std::fs::write(path, guard(refresh.as_bytes(), true)?).map_err(|e| e.to_string())?;
+        write_private(&path, &guard(refresh.as_bytes(), true)?)?;
     }
     Ok(())
 }
@@ -429,6 +450,7 @@ mod tests {
         assert_eq!(length("PT45S"), 45.0);
     }
 
+    #[cfg(windows)]
     #[test]
     fn keeps_the_token_unreadable_but_recoverable() {
         let locked = guard(b"token", true).unwrap();

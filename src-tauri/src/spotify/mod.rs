@@ -5,7 +5,7 @@
 
 pub mod library;
 
-use crate::youtube::account::{challenge, guard, open_browser, random, wait_for_code};
+use crate::youtube::account::{challenge, guard, open_browser, random, wait_for_code, write_private};
 use librespot_core::{authentication::Credentials, config::SessionConfig, session::Session};
 use librespot_protocol::authentication::AuthenticationType;
 use serde_json::Value;
@@ -51,12 +51,12 @@ fn write(app: &AppHandle, name: &str, bytes: &[u8], generation: u64) -> Result<(
     }
     let new = folder.join(format!("{name}.new"));
     std::fs::create_dir_all(&folder)
-        .and_then(|()| std::fs::write(&new, bytes))
-        .and_then(|()| std::fs::rename(&new, folder.join(name)))
         .map_err(|e| e.to_string())
+        .and_then(|()| write_private(&new, bytes))
+        .and_then(|()| std::fs::rename(&new, folder.join(name)).map_err(|e| e.to_string()))
 }
 
-/// The reusable sign-in, encrypted for this Windows user.
+/// The reusable sign-in, encrypted for this user where the system can (see `guard`).
 fn lock_login(credentials: &Credentials) -> Result<Vec<u8>, String> {
     guard(&serde_json::to_vec(credentials).map_err(|e| e.to_string())?, true)
 }

@@ -5,6 +5,7 @@
 mod dsp;
 mod files;
 mod artwork;
+#[cfg_attr(not(windows), path = "wave_player.rs")]
 mod wave;
 mod youtube;
 mod wordsync;
@@ -14,6 +15,7 @@ mod player;
 mod system_audio;
 mod shortcuts;
 mod spotify;
+#[cfg_attr(not(windows), path = "wallpaper_none.rs")]
 mod wallpaper;
 
 use tauri::{
@@ -54,7 +56,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     // Behind the desktop icons the window gets no mouse input, so the switch lives here.
     let live = MenuItem::with_id(app, "wallpaper", "Live wallpaper on/off", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &live, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    if cfg!(windows) {
+        menu.insert(&live, 1)?;
+    }
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("vinyldock")
