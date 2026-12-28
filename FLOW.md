@@ -16,6 +16,20 @@ flowchart LR
     U -->|play, pause, skip| R
 ```
 
+## Playing Spotify inside
+
+```mermaid
+flowchart LR
+    A[Spotify app: pick vinyldock] --> B[Spotify servers]
+    B --> C[librespot in Rust]
+    C --> D[cpal output]
+    C -->|song, position, cover| E[media commands]
+    E --> F[page]
+    F -->|play, skip, seek| E --> C
+```
+
+While vinyldock is the player, the media commands answer from it instead of from Windows.
+
 ## Audio effects
 
 ```mermaid
