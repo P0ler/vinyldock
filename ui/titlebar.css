@@ -3,35 +3,61 @@
 #tb-drag {
   position: fixed;
   inset: 0 0 auto;
-  height: 28px;
+  height: 32px;
   z-index: 19;
 }
 
 #tb-buttons {
   position: fixed;
-  top: 8px;
-  right: 10px;
+  top: 0;
+  right: 0; /* Flush, so the very corner of the screen closes. */
   z-index: 23;
   display: flex;
-  gap: 2px;
-  transition: opacity 0.4s;
+  transition: opacity 0.3s;
+}
+
+#tb-buttons svg,
+#vd-open svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  filter: drop-shadow(0 0 2px #000a); /* Readable over bright covers. */
 }
 
 body #tb-buttons button {
-  width: 34px;
-  height: 28px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 32px;
   padding: 0;
   border: none;
-  border-radius: 8px;
-  background: #0006;
-  color: #fff;
-  font-size: 0.95rem;
-  line-height: 1;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffffd9;
+  transition: background-color 0.12s, color 0.12s;
 }
-body #tb-buttons button:hover { background: #ffffff2e; }
-body #tb-buttons #tb-close:hover { background: #d9363e; }
+body #tb-buttons button:hover { background: #ffffff1f; color: #fff; }
+body #tb-buttons button:active { background: #ffffff33; }
+body #tb-buttons #tb-close:hover { background: #e81123; }
+body #tb-buttons #tb-close:active { background: #e81123aa; }
 
-/* Move the Themes button and its panel clear of the window buttons. */
-body[data-theme] #vd-open { right: 128px; top: 8px; }
+/* Themes: a round quiet button, clear of the window controls. */
+body[data-theme] #vd-open {
+  display: grid;
+  place-items: center;
+  top: 0;
+  right: 150px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffffb3;
+  transition: background-color 0.12s, color 0.12s, opacity 0.3s;
+}
+body[data-theme] #vd-open svg { stroke-width: 1.5; }
+body[data-theme] #vd-open:hover,
+body[data-theme] #vd-open[aria-expanded="true"] { background: #ffffff1f; color: #fff; }
 
 body.sd-idle #tb-buttons:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
