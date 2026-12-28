@@ -47,6 +47,12 @@
     });
   }
 
+  // Rapping too quick to follow in pieces: the whole line is shown, still.
+  const FAST_WORD_MS = 260;
+  function isFast(list) {
+    return list.length >= 5 && (list[list.length - 1].at - list[0].at) / (list.length - 1) < FAST_WORD_MS;
+  }
+
   // What is shown at once: a single word when there is time to read it.
   function phrases() {
     const list = words();
@@ -346,12 +352,60 @@
     return loud[Math.floor(roll * loud.length)] ?? "block";
   }
 
+  // The line in rows of capitals, the words already sung in full white.
+  function wholeLine(ctx, list, w, h) {
+    const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
+    const texts = list.map((word) => word.text.toUpperCase());
+    let size = Math.min(w * 0.062, h * 0.12);
+    let rows;
+    for (;;) {
+      ctx.font = `900 ${size}px ${STYLES[chosen].heavy}`;
+      rows = [[]];
+      texts.forEach((text, i) => {
+        const row = rows[rows.length - 1];
+        const wider = [...row.map((j) => texts[j]), text].join(" ");
+        if (row.length && ctx.measureText(wider).width > w * 0.84) rows.push([i]);
+        else row.push(i);
+      });
+      if (rows.length * size * 1.15 <= h * 0.58 || size <= 18) break;
+      size *= 0.9;
+    }
+    ctx.textAlign = "left";
+    ctx.shadowColor = "#000d";
+    ctx.shadowBlur = size * 0.3;
+    const space = ctx.measureText(" ").width;
+    rows.forEach((row, r) => {
+      let x = (w - ctx.measureText(row.map((j) => texts[j]).join(" ")).width) / 2;
+      const y = h * 0.45 + (r - (rows.length - 1) / 2) * size * 1.15;
+      for (const i of row) {
+        ctx.fillStyle = reduced.matches || list[i].at <= elapsed ? "#fff" : "rgba(255,255,255,0.45)";
+        ctx.fillText(texts[i], x, y);
+        x += ctx.measureText(texts[i]).width + space;
+      }
+    });
+    ctx.shadowBlur = 0;
+    ctx.textAlign = "center";
+  }
+
   let key = "";
   let shownAt = 0;
   let leaving = null; // { text, at }
   let shown = "";
 
   function kinetic(ctx, w, h, time) {
+    const timed = line ? words() : [];
+    if (isFast(timed)) {
+      // No pop, drift or ghost word: at this speed they only smear together.
+      key = shown = "";
+      leaving = null;
+      backdrop(ctx, w, h, time, 0);
+      // Darker behind, so a bright cover does not swallow the words.
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.textBaseline = "middle";
+      wholeLine(ctx, timed, w, h);
+      return;
+    }
     const groups = line ? phrases() : [];
     const list = groups.map((group) => group.text);
     let index = list.length ? (reduced.matches ? list.length - 1 : current(groups)) : -1;
