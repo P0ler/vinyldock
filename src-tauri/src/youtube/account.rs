@@ -310,7 +310,10 @@ fn card(id: &str, title: &str, subtitle: String, cover: String) -> Card {
 #[tauri::command(async)]
 pub fn account_playlists(app: AppHandle) -> Result<Vec<Card>, String> {
     let found = listed(&app, "playlists", &[("part", "snippet,contentDetails"), ("mine", "true")])?;
-    let mut cards = vec![card("LL", "Liked music", "From your YouTube likes".into(), String::new())];
+    let mut cards = Vec::new();
+    if !songs_of(&app, "LL")?.is_empty() {
+        cards.push(card("LL", "Liked music", "From your YouTube likes".into(), String::new()));
+    }
     // A playlist of videos with no music among them is left out.
     for item in &found {
         let snippet = &item["snippet"];
