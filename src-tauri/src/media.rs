@@ -38,13 +38,21 @@ pub enum Action {
     Previous,
 }
 
-/// The session Windows considers current, or `None` when nothing is playing.
+/// What a browser is playing is usually a video, not a song.
+fn is_browser(app: &str) -> bool {
+    let app = app.to_ascii_lowercase();
+    // The last is the id Firefox goes by.
+    ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "308046b0af4a39cb"].iter().any(|name| app.contains(name))
+}
+
+/// The session Windows considers current, unless it is a web browser's.
 fn current_session() -> Result<Option<Session>, String> {
     let manager = SessionManager::RequestAsync()
         .and_then(|op| op.get())
         .map_err(|e| e.to_string())?;
     // Windows returns an error here when no app has a media session.
-    Ok(manager.GetCurrentSession().ok())
+    let other_apps = |s: &Session| s.SourceAppUserModelId().is_ok_and(|id| !is_browser(&id.to_string()));
+    Ok(manager.GetCurrentSession().ok().filter(other_apps))
 }
 
 /// Windows reports the position as of its last update, so add the time since then.
@@ -174,7 +182,13 @@ pub fn seek(app: AppHandle, position_ms: i64) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{live_position, seek_ticks};
+    use super::{is_browser, live_position, seek_ticks};
+
+    #[test]
+    fn leaves_browsers_out() {
+        assert!(is_browser("MSEdge") && is_browser("Chrome") && is_browser("308046B0AF4A39CB"));
+        assert!(!is_browser("Spotify.exe") && !is_browser("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"));
+    }
 
     #[test]
     fn seeks_from_the_timeline_start_and_stops_at_its_end() {
