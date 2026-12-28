@@ -18,6 +18,8 @@ Built with Rust and Tauri.
 [Report a bug](https://github.com/P0ler/vinyldock/issues/new/choose) ·
 [Contribute](#contributors-wanted)
 
+![Lyrics moving in the Constellation theme](docs/screenshots/demo.gif)
+
 ![A playlist in vinyldock](docs/screenshots/app.jpg)
 
 </div>
