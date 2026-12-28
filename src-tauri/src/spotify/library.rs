@@ -5,7 +5,7 @@ use super::{folder, session, write, GENERATION};
 use crate::youtube::api::{Card, Page, Song};
 use crate::youtube::spotify::{find, Wanted};
 use librespot_core::{session::Session, spotify_uri::SpotifyUri};
-use librespot_metadata::{Metadata, Track};
+use librespot_metadata::{Metadata, Playlist, Track};
 use librespot_protocol::{context_page::ContextPage, playlist4_external::SelectedListContent};
 use protobuf::Message;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use tauri::AppHandle;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -24,6 +25,7 @@ const AT_ONCE: usize = 6;
 /// Songs looked up between two saves, so that little is lost if the app closes.
 const SAVE_EVERY: usize = 30;
 const LIKED: &str = "Liked Songs";
+const COVER_PATIENCE: Duration = Duration::from_secs(10);
 
 static LOOKUPS: Semaphore = Semaphore::const_new(AT_ONCE);
 /// Playlist names by address, from the last listing.
@@ -69,6 +71,53 @@ fn counted(count: usize) -> String {
     if count == 1 { "1 song".into() } else { format!("{count} songs") }
 }
 
+/// Where Spotify serves a picture from, given its id.
+fn picture_url(id: &[u8]) -> String {
+    if id.is_empty() {
+        return String::new();
+    }
+    let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    format!("https://i.scdn.co/image/{hex}")
+}
+
+/// A picture for a list the library listing gave none for: the list's own,
+/// or else the album cover of its first song, as most lists have no picture.
+async fn cover_of(session: Session, uri: String) -> Option<String> {
+    let _turn = LOOKUPS.acquire().await.ok()?;
+    let list = Playlist::get(&session, &SpotifyUri::from_uri(&uri).ok()?).await.ok()?;
+    if let Some(size) = list.attributes.picture_sizes.first() {
+        return Some(size.url.clone());
+    }
+    let own = picture_url(&list.attributes.picture);
+    if !own.is_empty() {
+        return Some(own);
+    }
+    let first = list.contents.items.iter().find(|i| i.id.to_uri().is_ok_and(|u| u.starts_with("spotify:track:")))?;
+    let track = Track::get(&session, &first.id).await.ok()?;
+    let image = track.album.covers.iter().max_by_key(|i| i.width)?;
+    Some(format!("https://i.scdn.co/image/{}", image.id.to_base16().ok()?))
+}
+
+/// Gives every card without a picture one, where one can be had in time.
+async fn add_covers(session: &Session, cards: &mut [Card]) {
+    let mut running = JoinSet::new();
+    for (index, card) in cards.iter().enumerate() {
+        if card.cover.is_empty() && card.id.contains(":playlist:") {
+            let (session, uri) = (session.clone(), card.id.trim_start_matches("sp:").to_string());
+            running.spawn(async move { (index, cover_of(session, uri).await) });
+        }
+    }
+    // A missing picture must not hold up the library.
+    let _ = tokio::time::timeout(COVER_PATIENCE, async {
+        while let Some(finished) = running.join_next().await {
+            if let Ok((index, Some(cover))) = finished {
+                cards[index].cover = cover;
+            }
+        }
+    })
+    .await;
+}
+
 /// Liked Songs, then every playlist in the user's library.
 async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
     let liked = format!("spotify:user:{}:collection", session.username());
@@ -91,7 +140,10 @@ async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
             if !item.uri().contains(":playlist:") || name.is_empty() || !seen.insert(item.uri().to_string()) {
                 continue;
             }
-            let cover = attributes.picture_size.first().map(|p| p.url().to_string()).unwrap_or_default();
+            let cover = match attributes.picture_size.first() {
+                Some(size) => size.url().to_string(),
+                None => picture_url(attributes.picture()),
+            };
             cards.push(card(item.uri(), name, counted(meta.length().max(0) as usize), cover));
         }
         from += contents.items.len();
@@ -100,6 +152,7 @@ async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
             break;
         }
     }
+    add_covers(session, &mut cards).await;
     *names() = Some(
         cards.iter().map(|c| (c.id.trim_start_matches("sp:").to_string(), c.title.clone())).collect(),
     );
@@ -247,7 +300,7 @@ pub async fn tracks(app: &AppHandle, uri: &str) -> Result<Page, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_name, Matched, Song};
+    use super::{cache_name, picture_url, Matched, Song};
 
     fn list(uris: &[&str]) -> Vec<String> {
         uris.iter().map(|u| u.to_string()).collect()
@@ -276,6 +329,12 @@ mod tests {
         matched.found.insert("c".into(), None);
         let titles: Vec<_> = matched.songs(&list(&["b", "c", "a", "b"])).into_iter().map(|s| s.title).collect();
         assert_eq!(titles, ["B", "A", "B"]);
+    }
+
+    #[test]
+    fn a_picture_id_becomes_its_address() {
+        assert_eq!(picture_url(&[0xab, 0x01]), "https://i.scdn.co/image/ab01");
+        assert_eq!(picture_url(&[]), "");
     }
 
     #[test]
