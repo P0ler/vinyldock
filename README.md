@@ -44,7 +44,9 @@ Press the microphone on the player bar, then pick a look along the top.
 
 ## Get it
 
-**The player described here is not in a release yet.** The [latest release](https://github.com/P0ler/vinyldock/releases/latest) is version 0.1.0, an earlier app without it. To use the current one, build it from source.
+Get `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest) and run it; there is nothing to install. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**. Google sign-in is built in, but works only for accounts its owner has allowed while the Google project is in testing.
+
+To run from source instead:
 
 ```powershell
 .\scripts\dev.ps1

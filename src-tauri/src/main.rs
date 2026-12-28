@@ -91,6 +91,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn main() {
+    // Every HTTPS request uses this; it fails only if one is already set.
+    // Deprecated only for lacking post-quantum key exchange, which these services do not require.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tauri::Builder::default()
         // Starting the app again brings back the window that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
