@@ -60,6 +60,22 @@
     if (!timed.length) scroller.scrollTop = top;
   });
 
+  const full = element("button", {
+    type: "button",
+    className: "lp-chip lp-full",
+    textContent: "Full screen",
+    title: "Full screen (F)",
+  });
+  const toggleFull = (exitOnly) => invoke("toggle_fullscreen", { exitOnly });
+  full.addEventListener("click", () => toggleFull(false).catch((error) => console.warn("fullscreen failed:", error)));
+  // The F key and the player bar change it too; each resizes the window.
+  async function mirrorFull() {
+    const on = await window.__TAURI__.window.getCurrentWindow().isFullscreen();
+    full.setAttribute("aria-pressed", String(on));
+    full.textContent = on ? "Exit full screen" : "Full screen";
+  }
+  window.addEventListener("resize", () => mirrorFull().catch((error) => console.warn("fullscreen not read:", error)));
+
   const collapse = element("button", { type: "button", className: "lp-collapse", title: "Close lyrics" });
   collapse.setAttribute("aria-label", "Close lyrics");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -81,6 +97,7 @@
     element("h2", { textContent: "Lyrics" }),
     chips,
     romanize,
+    full,
     collapse,
   );
   for (const node of [header, chips]) node.setAttribute("data-tauri-drag-region", "");
@@ -324,7 +341,8 @@
       const above = [...document.querySelectorAll('[role="dialog"], dialog[open]')];
       if (above.some((dialog) => dialog !== view && dialog.checkVisibility())) return;
       event.preventDefault();
-      leave();
+      // Out of full screen first; a second press closes the lyrics.
+      toggleFull(true).then((was) => was || leave(), leave);
     },
     true,
   );

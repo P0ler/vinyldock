@@ -55,7 +55,8 @@
 }
 #lp button.lp-chip:hover { background: #000000a6; filter: none; }
 #lp button.lp-chip[aria-pressed="true"] { background: #fff; color: #000; }
-#lp button.lp-romanize { flex: none; }
+#lp button.lp-romanize,
+#lp button.lp-full { flex: none; }
 
 #lp button.lp-collapse {
   flex: none;

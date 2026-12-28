@@ -104,12 +104,14 @@ fn tell_page(app: &AppHandle, name: &str) {
 }
 
 /// Switches the calling window in or out of fullscreen. With `exit_only` it
-/// never enters fullscreen, which is what Escape wants.
+/// never enters fullscreen, which is what Escape wants. Returns whether the
+/// window was fullscreen before.
 #[tauri::command]
-pub fn toggle_fullscreen(window: WebviewWindow, exit_only: bool) -> Result<(), String> {
+pub fn toggle_fullscreen(window: WebviewWindow, exit_only: bool) -> Result<bool, String> {
     let full = window.is_fullscreen().map_err(|e| e.to_string())?;
     if exit_only && !full {
-        return Ok(());
+        return Ok(false);
     }
-    window.set_fullscreen(!full).map_err(|e| e.to_string())
+    window.set_fullscreen(!full).map_err(|e| e.to_string())?;
+    Ok(full)
 }
