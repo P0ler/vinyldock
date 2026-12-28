@@ -13,10 +13,10 @@
         "label": "main",
         "title": "vinyldock",
         "decorations": false,
-        "width": 420,
-        "height": 720,
-        "minWidth": 340,
-        "minHeight": 520
+        "width": 1200,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 600
       },
       {
         "label": "pill",
@@ -33,7 +33,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://i.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://i.ytimg.com; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: https://i.ytimg.com https://*.googleusercontent.com https://*.ggpht.com https://www.gstatic.com; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
