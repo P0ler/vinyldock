@@ -150,6 +150,7 @@
     const rise = (1 - enter) * size * 1.1;
     let y = Math.max(h * 0.44 - (rows.length * size) / 2, 100) + rise;
     for (const row of rows) {
+      if (!row) continue; // Between lines there is nothing to fill.
       const width = ctx.measureText(row).width;
       const x = (w - width) / 2;
       const share = Math.min(Math.max(lit / row.length, 0), 1);

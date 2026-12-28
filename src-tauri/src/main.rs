@@ -105,9 +105,6 @@ fn main() {
         // Closing the window keeps the app in the tray; Quit is in the tray menu.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "signin" {
-                    return; // It is only needed once.
-                }
                 api.prevent_close();
                 let _ = window.hide();
                 if window.label() == "pill" {
@@ -123,6 +120,7 @@ fn main() {
             youtube::account::account_status,
             youtube::account::account_sign_in,
             youtube::account::account_sign_out,
+            youtube::account::account_add_client,
             youtube::account::account_playlists,
             youtube::api::yt_search,
             youtube::api::yt_home,

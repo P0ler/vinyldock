@@ -453,7 +453,7 @@
           art: cover(card.cover), open: () => openCard(card) });
       }
     }
-    accountButton.textContent = signedIn ? "Sign out of YouTube Music" : "Sign in for your playlists";
+    accountButton.textContent = signedIn ? "Sign out of Google" : "Sign in for your playlists";
     sideList.replaceChildren(...entries.map(sideEntry));
     if (!entries.length) {
       sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
@@ -538,31 +538,60 @@
     welcome = null;
   }
 
-  function offerSignIn() {
-    if (signedIn || welcome || localStorage.getItem(SKIP_KEY)) return;
-    const signIn = button("va-chip va-welcome-go", "", () => accountClicked());
-    signIn.textContent = "Sign in to YouTube Music";
+  function showWelcome(title, words, action, run, skipLabel, skipped) {
+    closeWelcome();
+    const go = button("va-chip va-welcome-go", "", run);
+    go.textContent = action;
     const skip = button("va-welcome-skip", "", () => {
-      localStorage.setItem(SKIP_KEY, "1");
+      skipped?.();
       closeWelcome();
     });
-    skip.textContent = "Skip for now";
+    skip.textContent = skipLabel;
     welcome = element("div", { className: "va-welcome" },
       element("div", { className: "va-welcome-card" },
-        element("h2", { textContent: "Sign in for your playlists" }),
-        element("p", { textContent: "You type your password on Google's own page. You can also skip and just search." }),
-        signIn, skip));
+        element("h2", { textContent: title }),
+        element("p", { textContent: words }),
+        go, skip));
     root.append(welcome);
+  }
+
+  function offerSignIn() {
+    if (signedIn || welcome || localStorage.getItem(SKIP_KEY)) return;
+    showWelcome("Sign in for your playlists",
+      "You pick your Google account in your own browser. You can also skip and just search.",
+      "Sign in with Google", () => accountClicked(), "Skip for now",
+      () => localStorage.setItem(SKIP_KEY, "1"));
+  }
+
+  // Shown when the app was built without a Google client of its own.
+  function offerSetup() {
+    showWelcome("One-time Google setup",
+      "In Google Cloud Console: enable “YouTube Data API v3”, create an OAuth client of type “Desktop app”, download its file, then choose it here.",
+      "Choose the client file", async () => {
+        try {
+          if (await invoke("account_add_client")) {
+            closeWelcome();
+            await accountClicked();
+          }
+        } catch (error) {
+          say(reason(error, "That file could not be used."));
+        }
+      }, "Not now");
   }
 
   async function accountClicked() {
     try {
-      await invoke(signedIn ? "account_sign_out" : "account_sign_in");
+      if (signedIn) return await invoke("account_sign_out");
+      const next = await invoke("account_sign_in");
+      if (next === "setup") offerSetup();
+      else say("Finish signing in in your browser.");
     } catch (error) {
       console.warn("sign-in failed:", error);
       say(reason(error, "That did not work."));
     }
   }
+
+  window.__TAURI__.event.listen("account-failed", ({ payload }) => say(reason(payload, "Sign-in failed.")));
 
   window.__TAURI__.event.listen("account-changed", async () => {
     cache.clear();
