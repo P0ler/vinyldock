@@ -139,8 +139,9 @@
 #app .va-search input { flex: 1; }
 #app .va-clear { display: grid; place-items: center; color: #b3b3b3; }
 #app .va-spacer { flex: 1; align-self: stretch; }
-/* The window buttons sit at the far right. */
-#app .va-gear { margin-right: 124px; }
+/* Account and settings share the window buttons' row, just left of them. */
+#app .va-account, #app .va-gear { align-self: flex-start; width: 32px; height: 32px; }
+#app .va-gear { margin-right: 130px; }
 
 #app .va-toast:not(:empty) { position: absolute; bottom: 16px; left: 50%; z-index: 4; max-width: 90%; padding: 10px 16px; translate: -50% 0; border-radius: 8px; background: #fff; color: #000; pointer-events: none; }
 #app .va-main[aria-busy="true"], #app .va-main[aria-busy="true"] * { cursor: progress; }
