@@ -183,7 +183,7 @@
   const chips = element("div", { className: "va-chips" });
   const sideList = element("ul", { className: "va-side-list" });
   // A playlist added from its link.
-  const linkInput = element("input", { className: "va-link", type: "text", placeholder: "Paste a playlist link, then Enter", hidden: true, spellcheck: false });
+  const linkInput = element("input", { className: "va-addlink", type: "text", placeholder: "Paste a playlist link, then Enter", hidden: true, spellcheck: false });
   linkInput.setAttribute("aria-label", "Playlist link");
   const linkBox = linkInput;
   const accountButton = button("va-chip va-account", "", () => accountClicked());

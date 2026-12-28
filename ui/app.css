@@ -282,8 +282,8 @@
 #app ::-webkit-scrollbar-thumb:hover { background-color: #ffffff80; }
 #app .va-shelf::-webkit-scrollbar { display: none; }
 
-#app .va-link { flex: none; margin: 0 12px 8px; padding: 8px 10px; border: 1px solid #333; border-radius: 4px; background: #1f1f1f; color: #fff; font: inherit; font-size: 13px; user-select: text; }
-#app .va-link[hidden] { display: none; }
+#app .va-addlink { flex: none; margin: 0 12px 8px; padding: 8px 10px; border: 1px solid #333; border-radius: 4px; background: #1f1f1f; color: #fff; font: inherit; font-size: 13px; user-select: text; }
+#app .va-addlink[hidden] { display: none; }
 #app .va-account { flex: none; margin: 8px 12px 12px; }
 
 #app .va-welcome { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #000000d9; }
