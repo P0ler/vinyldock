@@ -22,22 +22,63 @@
   // Overshoots a little and settles, for words that pop in.
   const pop = (t) => 1 + 2.7 * (clamp(t) - 1) ** 3 + 1.7 * (clamp(t) - 1) ** 2;
 
-  const words = () =>
-    line?.words?.length
-      ? line.words.map((word) => word.text.trim()).filter(Boolean)
-      : (line?.text ?? "").split(/\s+/).filter(Boolean);
+  // A word shown for less than this is a flash, so fast ones are shown together.
+  const MIN_SHOWN_MS = 480;
+  const MAX_WORDS = 3;
+  const MAX_LETTERS = 16;
 
-  // Which word is being sung. Without word timings it follows the letters.
-  function current(list) {
-    const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
-    const exact = window.VinylSung?.(line, elapsed);
-    if (exact) return Math.min(exact.index, list.length - 1);
-    const sizes = list.map((word) => word.length + 1.5);
+  // Each word of the line and when it starts, in ms from the line's start.
+  // Without word timings the starts are guessed from the letters.
+  function words() {
+    if (line.words?.length) {
+      return line.words
+        .map((word) => ({ text: word.text.trim(), at: word.timeMs - line.startMs }))
+        .filter((word) => word.text);
+    }
+    const list = line.text.split(/\s+/).filter(Boolean);
+    const sizes = list.map((text) => text.length + 1.5);
     const total = sizes.reduce((sum, size) => sum + size, 0);
     const span = Math.max(Math.min(line.endMs - line.startMs, total * 115), 1);
-    let at = (elapsed / span) * total;
-    const found = sizes.findIndex((size) => (at -= size) < 0);
-    return found < 0 ? list.length - 1 : found;
+    let before = 0;
+    return list.map((text, i) => {
+      const word = { text, at: (before / total) * span };
+      before += sizes[i];
+      return word;
+    });
+  }
+
+  // What is shown at once: a single word when there is time to read it.
+  function phrases() {
+    const list = words();
+    const end = line.endMs - line.startMs;
+    const groups = [];
+    let count = 0;
+    list.forEach((word, i) => {
+      const last = groups[groups.length - 1];
+      if (
+        last && word.at - last.at < MIN_SHOWN_MS && count < MAX_WORDS &&
+        last.text.length + word.text.length < MAX_LETTERS
+      ) {
+        last.text += ` ${word.text}`;
+        count += 1;
+      } else {
+        groups.push({ text: word.text, at: word.at });
+        count = 1;
+      }
+    });
+    // A last word too close to the next line joins the one before it.
+    const tail = groups[groups.length - 1];
+    const prior = groups[groups.length - 2];
+    if (prior && end - tail.at < MIN_SHOWN_MS && prior.text.length + tail.text.length < MAX_LETTERS) {
+      prior.text += ` ${tail.text}`;
+      groups.pop();
+    }
+    return groups;
+  }
+
+  function current(groups) {
+    const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
+    return Math.max(groups.findLastIndex((group) => group.at <= elapsed), 0);
   }
 
   // ---- A style for each song ----
@@ -301,7 +342,7 @@
     if (looks.includes("soft") && Math.floor(noise(seed) * 3) === 0) return "soft";
     const roll = noise(seed + index * 7 + 1);
     // Splitting needs a word before and letters enough to break.
-    const loud = looks.filter((name) => name !== "soft" && (name !== "split" || (index > 0 && [...list[index]].length >= 4)));
+    const loud = looks.filter((name) => name !== "soft" && (name !== "split" || (index > 0 && [...list[index]].length >= 4 && !list[index].includes(" "))));
     return loud[Math.floor(roll * loud.length)] ?? "block";
   }
 
@@ -311,8 +352,9 @@
   let shown = "";
 
   function kinetic(ctx, w, h, time) {
-    const list = line ? words() : [];
-    let index = list.length ? (reduced.matches ? list.length - 1 : current(list)) : -1;
+    const groups = line ? phrases() : [];
+    const list = groups.map((group) => group.text);
+    let index = list.length ? (reduced.matches ? list.length - 1 : current(groups)) : -1;
     // A small clock correction must not flip back to the word before.
     if (key === `${line?.startMs}|${index + 1}`) index += 1;
     const next = list.length ? `${line.startMs}|${index}` : "";
