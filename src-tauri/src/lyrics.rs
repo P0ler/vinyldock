@@ -13,6 +13,8 @@ const USER_AGENT: &str = "vinyldock/0.1";
 const SAME_RECORDING_SECS: f64 = 2.0;
 /// Search results further off than this are a different version of the song.
 const MAX_DRIFT_SECS: f64 = 10.0;
+/// Up to this far off, uploads that agree can outvote the closest length.
+const CLOSE_SECS: f64 = 5.0;
 const MAX_CACHED_TRACKS: usize = 500;
 /// Uploads agree on timing when their shared lines typically start this close.
 const SAME_TIMING_MS: i64 = 700;
@@ -183,9 +185,9 @@ fn agrees(a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64>) -> bool {
 }
 
 /// The best record of those about the right length: synced before plain, then
-/// this recording's length before a different one. Uploads are made by hand and
-/// some are seconds off, so among those the timing most others agree with wins,
-/// then word timings and the closest length.
+/// those close in length before the rest. Uploads are made by hand and some are
+/// seconds off, so among the close ones the timing most others agree with wins,
+/// then this recording's length, word timings and the closest length.
 /// `duration_secs` is 0 when unknown.
 fn choose<'a>(records: &[&'a Record], duration_secs: i64) -> Option<&'a Record> {
     let drift = |record: &Record| match (duration_secs > 0, record.duration) {
@@ -205,7 +207,7 @@ fn choose<'a>(records: &[&'a Record], duration_secs: i64) -> Option<&'a Record> 
             let other_recording = *drift > SAME_RECORDING_SECS;
             let key = (
                 !has_text(&record.synced_lyrics),
-                other_recording,
+                *drift > CLOSE_SECS,
                 Reverse(support),
                 other_recording || !record.has_word_sync,
             );
