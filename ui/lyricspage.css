@@ -81,15 +81,6 @@
 }
 #lp button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* Constellation draws its clock at the top centre: the chips go below it. */
-#lp[data-choice="constellation"] .lp-chips {
-  position: absolute;
-  top: max(96px, min(17vh, 7.500vw));
-  left: 48px;
-  right: 48px;
-}
-#lp[data-choice="constellation"] .lp-collapse { margin-left: auto; }
-
 /* ---- Classic ---- */
 
 #lp .lp-body {
@@ -180,3 +171,10 @@ body.lv-open .vd-side { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #lp, #lp .lp-line { transition: none; }
 }
+
+/* Over a theme the player bar is only a shade rising from the bottom. */
+html body.lp-over > main#vd-bar#vd-bar {
+  background: linear-gradient(to top, #000 0%, #000000b3 45%, transparent 100%);
+  transition: opacity 0.6s;
+}
+html body.lp-over.lp-away > main#vd-bar#vd-bar { opacity: 0 !important; }

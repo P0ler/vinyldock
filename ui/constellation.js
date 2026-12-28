@@ -248,25 +248,9 @@
     ctx.restore();
   }
 
-  function clock(ctx, w, h) {
-    const now = new Date();
-    const size = Math.max(40, Math.min(w * 0.056, h * 0.13));
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 10;
-    ctx.font = `600 ${Math.max(11, size * 0.17)}px ${FONT}`;
-    ctx.fillText(now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), w / 2, 14 + size * 0.17);
-    ctx.font = `700 ${size}px ${FONT}`;
-    ctx.fillText(now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }), w / 2, 14 + size * 1.05);
-    ctx.restore();
-  }
-
   function draw(ctx, w, h, time) {
     update();
     backdrop(ctx, w, h, time);
-    clock(ctx, w, h);
     if (leaving) {
       const gone = (performance.now() - leaving.since) / FADE_MS;
       if (gone >= 1 || reduced.matches) leaving = null;

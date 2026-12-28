@@ -286,15 +286,11 @@
     show();
   }
 
+  // The router (app.js) keeps its own history, not the window's.
   function leave() {
-    const home = () => window.vdApp?.go("home");
-    if (history.length <= 1) {
-      home();
-      return;
-    }
-    history.back();
+    window.vdApp?.back();
     // Nothing to go back to.
-    setTimeout(() => document.body.dataset.page === "lyrics" && home(), 200);
+    if (document.body.dataset.page === "lyrics") window.vdApp?.go("home");
   }
 
   new MutationObserver(sync).observe(document.body, { attributeFilter: ["data-page"] });
@@ -316,4 +312,28 @@
   window.addEventListener("resize", () => scroll(true));
 
   sync();
+
+  // ---- The player bar over a theme ----
+
+  // Left alone, it fades away; moving the pointer or typing brings it back.
+  const AWAY_MS = 3000;
+  let awayTimer = 0;
+
+  function wake() {
+    const body = document.body.classList;
+    body.remove("lp-away");
+    clearTimeout(awayTimer);
+    body.toggle("lp-over", !view.hidden && choice !== "classic");
+    if (!body.contains("lp-over")) return;
+    awayTimer = setTimeout(() => {
+      // Not from under the pointer, a keyboard user or an open panel.
+      const busy = document.querySelector("#vd-bar:hover, #vd-bar :focus-visible, .vdk-panel:not([hidden]), #vd-panel:not([hidden])");
+      if (busy) wake();
+      else body.add("lp-away");
+    }, AWAY_MS);
+  }
+
+  for (const name of ["pointermove", "pointerdown", "keydown"]) window.addEventListener(name, wake, true);
+  new MutationObserver(wake).observe(view, { attributeFilter: ["hidden", "data-choice"] });
+  wake();
 })();
