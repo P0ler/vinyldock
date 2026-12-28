@@ -10,19 +10,22 @@ use librespot::core::{
     authentication::Credentials, cache::Cache, config::SessionConfig, session::Session,
 };
 use librespot::metadata::audio::{AudioItem, UniqueFields};
-use librespot::oauth::OAuthClientBuilder;
+use librespot::oauth::{OAuthClientBuilder, OAuthError};
 use librespot::playback::config::PlayerConfig;
 use librespot::playback::mixer::{self, MixerConfig};
 use librespot::playback::player::{Player, PlayerEvent};
 use serde::Serialize;
+use std::io::Write;
+use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 /// The redirect Spotify's desktop client is registered with.
 const REDIRECT: &str = "http://127.0.0.1:8898/login";
+const LISTENER: &str = "127.0.0.1:8898";
 const APP_NAME: &str = "vinyldock";
 
 #[derive(Clone, Copy, Default, Serialize, PartialEq, Debug)]
@@ -155,19 +158,42 @@ fn folder(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data.join("spotify"))
 }
 
+/// Whether we are waiting for the browser to come back.
+static SIGNING_IN: AtomicBool = AtomicBool::new(false);
+
+/// The sign-in listener waits for one request and cannot be stopped otherwise,
+/// so a request with no code in it is sent to make it give up.
+fn cancel_sign_in(listener: &str) -> bool {
+    let Ok(mut stream) = TcpStream::connect(listener) else {
+        return false;
+    };
+    stream.write_all(b"GET /login HTTP/1.1\r\n\r\n").is_ok()
+}
+
+/// Gives up on our own sign-in if one is waiting. Another program's is left alone.
+fn stop_waiting() -> bool {
+    SIGNING_IN.swap(false, SeqCst) && cancel_sign_in(LISTENER)
+}
+
 /// The saved sign-in, or a new one through the browser.
 async fn credentials(cache: &Cache, client_id: &str) -> Result<Credentials, String> {
     if let Some(saved) = cache.credentials() {
         return Ok(saved);
     }
-    let token = OAuthClientBuilder::new(client_id, REDIRECT, vec!["streaming"])
+    let client = OAuthClientBuilder::new(client_id, REDIRECT, vec!["streaming"])
         .open_in_browser()
         .with_custom_message("Signed in. You can close this tab and go back to vinyldock.")
         .build()
-        .map_err(|e| e.to_string())?
-        .get_access_token_async()
-        .await
-        .map_err(|e| format!("sign-in did not finish: {e}"))?;
+        .map_err(|e| e.to_string())?;
+    SIGNING_IN.store(true, SeqCst);
+    let token = client.get_access_token_async().await;
+    SIGNING_IN.store(false, SeqCst);
+    let token = token.map_err(|e| match e {
+        OAuthError::AuthCodeListenerBind { .. } => {
+            "Another program is signing in to Spotify. Close it, then try again.".to_string()
+        }
+        e => format!("sign-in did not finish: {e}"),
+    })?;
     Ok(Credentials::with_access_token(token.access_token))
 }
 
@@ -228,7 +254,11 @@ fn start(app: &AppHandle) -> Result<(), String> {
         };
         GENERATION.fetch_add(1, SeqCst) + 1
     };
+    let cancelled = stop_waiting();
     tauri::async_runtime::spawn(async move {
+        if cancelled {
+            tokio::time::sleep(Duration::from_millis(500)).await; // Let it close.
+        }
         let ended = run(folder, generation).await;
         update(generation, |s| {
             *s = State {
@@ -257,6 +287,7 @@ pub fn spotify_connect(app: AppHandle) -> Result<(), String> {
 /// Stops the player and forgets the sign-in.
 #[tauri::command]
 pub fn spotify_disconnect(app: AppHandle) -> Result<(), String> {
+    stop_waiting();
     {
         let mut held = state();
         GENERATION.fetch_add(1, SeqCst);
@@ -325,8 +356,25 @@ pub fn seek(position_ms: i64) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Song, State};
+    use super::{cancel_sign_in, OAuthClientBuilder, Song, State};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn cancelling_frees_the_sign_in_port() {
+        let address = "127.0.0.1:38898";
+        let client = OAuthClientBuilder::new("test", "http://127.0.0.1:38898/login", vec![])
+            .build()
+            .unwrap();
+        let waiting =
+            std::thread::spawn(move || tauri::async_runtime::block_on(client.get_access_token_async()));
+        let cancelled = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            cancel_sign_in(address)
+        });
+        assert!(cancelled);
+        assert!(waiting.join().unwrap().is_err());
+        assert!(std::net::TcpListener::bind(address).is_ok());
+    }
 
     #[test]
     fn position_moves_only_while_playing_and_stops_at_the_end() {
