@@ -139,6 +139,8 @@ pub(crate) fn open_browser(url: &str) -> Result<(), String> {
         let mut command = std::process::Command::new("rundll32");
         command.arg("url.dll,FileProtocolHandler");
         command
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
     } else {
         std::process::Command::new("xdg-open")
     };
