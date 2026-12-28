@@ -2,6 +2,7 @@
 //! Spotify's device list. Needs Premium. It signs in as Spotify's desktop client,
 //! as other unofficial players do, and keeps only the reusable sign-in on disk.
 
+pub mod library;
 mod sink;
 
 use crate::media::{Action, Track};
@@ -58,6 +59,7 @@ struct State {
     phase: Phase,
     message: String,
     spirc: Option<Spirc>,
+    session: Option<Session>,
     song: Option<Song>,
     playing: bool,
     /// Where the song was at `since`.
@@ -220,7 +222,7 @@ async fn run(folder: PathBuf, generation: u64) -> Result<(), String> {
         initial_volume: u16::MAX,
         ..ConnectConfig::default()
     };
-    let (spirc, task) = Spirc::new(connect, session, credentials, player, mixer)
+    let (spirc, task) = Spirc::new(connect, session.clone(), credentials, player, mixer)
         .await
         .map_err(text)?;
 
@@ -230,6 +232,7 @@ async fn run(folder: PathBuf, generation: u64) -> Result<(), String> {
     update(generation, |s| {
         s.phase = Phase::Ready;
         s.spirc = Some(spirc);
+        s.session = Some(session);
     });
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
