@@ -10,6 +10,7 @@
   const SCROLL_PAUSE_MS = 4000;
   const JITTER_MS = 300;
   const DURATION_SLACK_MS = 3000;
+  const ROMANIZE_KEY = "vinyldock:romanize";
 
   let track = null;
   let receivedAt = 0;
@@ -40,7 +41,11 @@
   const pillButton = element("button", "lyrics-toggle", "Show pill");
   pillButton.type = "button";
   pillButton.setAttribute("aria-pressed", "false");
-  header.append(heading, badge, pillButton);
+  const romanizeButton = element("button", "lyrics-toggle lyrics-romanize", "Romanize");
+  romanizeButton.type = "button";
+  romanizeButton.title = "Romanize lyrics";
+  // After the pill button: the pill shortcut presses the first ".lyrics-toggle".
+  header.append(heading, badge, pillButton, romanizeButton);
   const panel = element("div", "lyrics-panel");
   panel.tabIndex = 0;
   section.append(header, panel);
@@ -50,6 +55,11 @@
   function shareTimeline(timed) {
     window.dispatchEvent(new CustomEvent("vinyldock:lyrics", { detail: timed && { lines: timed } }));
   }
+
+  // The panel, pill and themes all get the text as it should be read.
+  const readable = (text) => window.VinylRomanize?.(text) ?? text;
+  const label = (text) => text.trim() || (synced ? "♪" : " ");
+  const timeline = () => (synced ? lines.map(({ timeMs, text }) => ({ timeMs, text })) : null);
 
   function showMessage(state, message) {
     shareTimeline(null);
@@ -74,13 +84,12 @@
     current = -1;
     section.dataset.state = synced ? "synced" : "unsynced";
     badge.textContent = synced ? "" : "Not synced";
-    lines = shown.map((line) => ({
-      timeMs: line.timeMs,
-      text: line.text,
-      node: element("p", "lyrics-line", line.text.trim() || (synced ? "♪" : " ")),
-    }));
+    lines = shown.map(({ timeMs, text: original }) => {
+      const text = readable(original);
+      return { timeMs, original, text, node: element("p", "lyrics-line", label(text)) };
+    });
     panel.replaceChildren(...lines.map((line) => line.node));
-    shareTimeline(synced ? lines.map(({ timeMs, text }) => ({ timeMs, text })) : null);
+    shareTimeline(timeline());
     panel.scrollTop = 0;
     scrolledAt = -Infinity;
     tick();
@@ -204,6 +213,38 @@
     if (shown && !panelShown && lines[current]) scrollToCurrent(true);
     panelShown = shown;
   }).observe(panel);
+
+  function setRomanize(on) {
+    if (window.VinylRomanize) window.VinylRomanize.enabled = on;
+    romanizeButton.setAttribute("aria-pressed", String(on));
+  }
+
+  romanizeButton.addEventListener("click", () => {
+    const on = romanizeButton.getAttribute("aria-pressed") !== "true";
+    setRomanize(on);
+    try {
+      localStorage.setItem(ROMANIZE_KEY, on ? "1" : "0");
+    } catch (error) {
+      console.warn("romanize setting not saved:", error);
+    }
+    if (!lines.length) return;
+    for (const line of lines) {
+      line.text = readable(line.original);
+      line.node.textContent = label(line.text);
+    }
+    shareTimeline(timeline());
+    // Line heights may have changed.
+    if (lines[current] && performance.now() - scrolledAt > SCROLL_PAUSE_MS) scrollToCurrent(true);
+    tick();
+  });
+
+  let romanize = false;
+  try {
+    romanize = localStorage.getItem(ROMANIZE_KEY) === "1";
+  } catch (error) {
+    console.warn("romanize setting not read:", error);
+  }
+  setRomanize(romanize);
 
   function markPill(visible) {
     pillVisible = visible;

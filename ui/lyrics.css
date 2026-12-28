@@ -15,6 +15,7 @@
 }
 
 .lyrics-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.lyrics-toggle + .lyrics-romanize { margin-left: 0; } /* Sits beside the pill button. */
 
 .lyrics-panel {
   position: relative; /* Line offsets are measured from the panel. */

@@ -1,4 +1,6 @@
 // window.VinylRomanize(text) -> romanized string, or null if nothing to convert.
+// Also null while VinylRomanize.enabled is false (the default); lyrics.js sets it
+// from the "Romanize" button, so every caller follows that one setting.
 // Covers Devanagari, Bengali, Gurmukhi, Tamil, Telugu, Hangul, kana, Cyrillic, Greek.
 // Kanji and Chinese characters need dictionaries, so they are left unchanged.
 (function (root) {
@@ -338,7 +340,7 @@
   ].join("|"), "g");
 
   root.VinylRomanize = function (text) {
-    if (typeof text !== "string" || !text) return null;
+    if (!root.VinylRomanize.enabled || typeof text !== "string" || !text) return null;
     // Recompose only when a supported script is present, so split jamo and accents match.
     const input = text.normalize("NFC");
     const ukrainian = /[іїєґ]/i.test(input);
@@ -362,4 +364,5 @@
     });
     return changed ? output : null;
   };
+  root.VinylRomanize.enabled = false;
 })(typeof window !== "undefined" ? window : globalThis);
