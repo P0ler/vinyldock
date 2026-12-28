@@ -2,6 +2,7 @@
 // Load after themes-scenes.js.
 (() => {
   const THEMES = [
+    ["cinema", "Cinematic Glass"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
     ["glass", "Night Glass"],
