@@ -49,6 +49,6 @@ Lyric lookups will send the song title and artist to [LRCLIB](https://lrclib.net
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 
-## Sound wave
+## Sound edges
 
-A wave around the window edges moves with whatever is playing, coloured from the cover. It listens to the default output through Windows loopback capture while the wave is on screen; nothing is saved or sent. Turn it off under Themes, Edge lights.
+The window edges move with whatever is playing, coloured from the cover, and each theme has its own style. It listens to the default output through Windows loopback capture while the wave is on screen; nothing is saved or sent.

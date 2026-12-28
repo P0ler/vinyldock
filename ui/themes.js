@@ -1,5 +1,5 @@
-// Theme picker, scene animation and neon edge lights. Load after the scripts
-// that add to VinylScenes.
+// Theme picker and scene animation. Load after the scripts that add to
+// VinylScenes. Each theme's sound edge is in wave.js.
 (() => {
   const THEMES = [
     ["cinema", "Cinematic Glass"],
@@ -9,20 +9,13 @@
     ["glass", "Night Glass"],
     ["matte", "Matte Glass"],
   ];
-  const EDGES = [
-    ["off", "Off"],
-    ["wave", "Sound wave"],
-    ["pulse", "Pulse"],
-    ["chase", "Chase"],
-    ["rainbow", "Rainbow"],
-  ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
   const SMOOTH = new Set(["glass", "matte", "kinetic", "cinema", "constellation"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const look = { theme: "constellation", edge: "wave" };
+  const look = { theme: "constellation" };
   let playing = false;
   let time = 0;
   let last = 0;
@@ -31,20 +24,9 @@
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (THEMES.some(([id]) => id === saved?.theme)) look.theme = saved.theme;
-    if (EDGES.some(([id]) => id === saved?.edge)) look.edge = saved.edge;
   } catch {
     // Missing or damaged storage: keep the defaults.
   }
-  try {
-    // Show the wave once to people who saved a choice before it existed.
-    if (!localStorage.getItem("vinyldock:wave-added")) {
-      look.edge = "wave";
-      localStorage.setItem("vinyldock:wave-added", "1");
-    }
-  } catch {
-    // Without storage the default already applies.
-  }
-
   function element(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children);
@@ -52,9 +34,8 @@
   }
 
   const sceneCanvas = element("canvas", { id: "vd-scene" });
-  const edgeCanvas = element("canvas", { id: "vd-edge" });
-  for (const node of [sceneCanvas, edgeCanvas]) node.setAttribute("aria-hidden", "true");
-  document.body.append(sceneCanvas, edgeCanvas);
+  sceneCanvas.setAttribute("aria-hidden", "true");
+  document.body.append(sceneCanvas);
 
   // ---- Picker ----
 
@@ -77,8 +58,6 @@
     { id: "vd-panel", hidden: true },
     group("Themes", THEMES.map(([id, label]) =>
       choice(label, () => apply({ theme: id }), () => look.theme === id))),
-    group("Edge lights (while playing)", EDGES.map(([id, label]) =>
-      choice(label, () => apply({ edge: id }), () => look.edge === id))),
     choice("Close", () => showPanel(false))
   );
   panel.setAttribute("role", "dialog");
@@ -99,7 +78,6 @@
   function apply(change) {
     Object.assign(look, change);
     document.body.dataset.theme = look.theme;
-    document.body.dataset.edge = look.edge;
     for (const [button, isActive] of choices) button.setAttribute("aria-pressed", String(isActive()));
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(look));
@@ -126,58 +104,14 @@
     return [ctx, w, h];
   }
 
-  // There is no audio data yet, so the "beat" is a fixed 112 BPM timer.
-  function beat(offset = 0) {
-    const phase = (time * (112 / 60) + offset) % 1;
-    return Math.pow(1 - phase, 3);
-  }
-
-  function drawEdge() {
-    const lit = look.edge !== "off" && look.edge !== "wave" && playing && getComputedStyle(edgeCanvas).display !== "none";
-    if (!lit) {
-      if (edgeCanvas.width) edgeCanvas.width = 0; // Clears it and frees its memory.
-      return;
-    }
-    const [ctx, w, h] = prepare(edgeCanvas);
-    const style = getComputedStyle(document.body);
-    const accent = style.getPropertyValue("--accent").trim() || "#ff7a59";
-    const hit = reduced.matches ? 0.4 : beat();
-
-    const glow = (color, strength) => {
-      ctx.strokeStyle = color;
-      for (const [width, alpha] of [[22, 0.1], [12, 0.18], [5, 0.45], [2, 1]]) {
-        ctx.lineWidth = width;
-        ctx.globalAlpha = alpha * strength;
-        ctx.strokeRect(1, 1, w - 2, h - 2);
-      }
-    };
-
-    if (look.edge === "pulse") {
-      glow(accent, 0.3 + 0.7 * hit);
-    } else if (look.edge === "chase") {
-      ctx.setLineDash([90, 130]);
-      ctx.lineDashOffset = -time * 220;
-      glow(accent, 0.7 + 0.3 * hit);
-      ctx.lineDashOffset = -time * 220 + 110;
-      glow("#4de1ff", 0.7);
-    } else {
-      const g = ctx.createConicGradient(time * 0.9, w / 2, h / 2);
-      for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${i * 60} 100% 62%)`);
-      glow(g, 0.55 + 0.45 * hit);
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-  }
-
   function draw() {
     const [ctx, w, h] = prepare(sceneCanvas);
     scenes[look.theme]?.(ctx, w, h, time, playing);
-    drawEdge();
   }
 
   function animating() {
     if (document.hidden || reduced.matches) return false;
-    return Boolean(scenes[look.theme]) || (playing && look.edge !== "off");
+    return Boolean(scenes[look.theme]);
   }
 
   // The limits sit just under 1/60 and 1/30 of a second, to allow for timer jitter.

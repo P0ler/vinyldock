@@ -24,7 +24,7 @@ body[data-theme="stardust"] {
 
   #record { grid-area: art; width: 46px; margin: 0; border-radius: 12px; background: #ffffff14; box-shadow: none; animation: none; }
   #record::after, #art { inset: 0; width: 100%; height: 100%; border-radius: 12px; }
-  .spindle, #source, .timeline span, .lyrics, #vd-edge, #vd-scene, #vd-share-open, #st-open { display: none; }
+  .spindle, #source, .timeline span, .lyrics, #vd-scene, #vd-share-open, #st-open { display: none; }
   .info { grid-area: info; }
   h1 { font-size: 0.82rem; }
   #artist { margin: 0; font-size: 0.7rem; color: #ffffffb3; }

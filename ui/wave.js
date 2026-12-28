@@ -1,5 +1,5 @@
-// A wave around all four edges that moves with the sound that is playing.
-// Chosen under "Edge lights"; themes.js puts the choice on the body.
+// An edge around the window that moves with the sound that is playing. Every
+// theme has its own, coloured from the cover.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const BANDS = 28;
@@ -14,7 +14,7 @@
   let asking = false;
   let frame = 0;
 
-  const wanted = () => document.body.dataset.edge === "wave" && !document.hidden && !reduced.matches;
+  const wanted = () => !document.hidden && !reduced.matches;
 
   async function ask() {
     if (asking) return;
@@ -68,37 +68,128 @@
     return levels[i] * (1 - part) + levels[Math.min(i + 1, BANDS - 1)] * part;
   }
 
-  // One side, drawn along the top of a rotated frame.
-  function side(length, depth, time, [color, other]) {
-    const steps = Math.max(24, Math.round(length / 8));
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    for (let s = 0; s <= steps; s += 1) {
-      const u = s / steps;
-      // Quiet toward the corners, so neighbouring sides never collide.
-      const taper = Math.sin(Math.PI * u) ** 0.4;
-      const ripple = 0.65 + 0.35 * Math.sin(u * length * 0.045 - time * 7);
-      ctx.lineTo(u * length, 2 + at(u) ** 2 * depth * ripple * taper);
-    }
-    ctx.lineTo(length, 0);
-    const fill = ctx.createLinearGradient(0, 0, 0, depth);
-    fill.addColorStop(0, color);
-    fill.addColorStop(1, "transparent");
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.globalAlpha = 0.95;
+  // Each theme draws one side, along the top of a rotated frame: `length` wide,
+  // reaching at most about `depth` inwards. `seed` differs from side to side.
+  const taper = (u) => Math.sin(Math.PI * u) ** 0.4; // Keeps the corners clear.
+  const noise = (n) => {
+    const x = Math.sin(n * 127.1) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const across = (length, [color, other]) => {
     const along = ctx.createLinearGradient(0, 0, length, 0);
     along.addColorStop(0, color);
     along.addColorStop(0.5, other);
     along.addColorStop(1, color);
-    ctx.strokeStyle = along;
-    ctx.shadowColor = "#000a"; // Keeps the line visible on a cover of its own colour.
-    ctx.shadowBlur = 6;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    return along;
+  };
+  function fade(depth, color) {
+    const fill = ctx.createLinearGradient(0, 0, 0, depth);
+    fill.addColorStop(0, color);
+    fill.addColorStop(1, "transparent");
+    return fill;
   }
+  function trace(length, spacing, height) {
+    const steps = Math.max(24, Math.round(length / spacing));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let s = 0; s <= steps; s += 1) ctx.lineTo((s / steps) * length, height(s / steps));
+  }
+
+  const EDGES = {
+    // A liquid wave with a bright rim.
+    constellation(length, depth, time, colors) {
+      const height = (u) =>
+        2 + at(u) ** 2 * depth * (0.65 + 0.35 * Math.sin(u * length * 0.045 - time * 7)) * taper(u);
+      trace(length, 8, height);
+      ctx.lineTo(length, 0);
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = fade(depth, colors[0]);
+      ctx.fill();
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = across(length, colors);
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "#000a"; // Keeps the line visible on a cover of its own colour.
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    },
+    // Cinematic Glass: slow curtains of light, like an aurora.
+    cinema(length, depth, time, colors, seed) {
+      const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
+      colors.forEach((color, layer) => {
+        trace(length, 24, (u) => {
+          const sway = 0.6 + 0.4 * Math.sin(u * 9 + time * (layer ? -1.3 : 0.9) + seed * 2 + layer * 3);
+          return (4 + (bass * 0.6 + at(u) * 0.4) ** 2 * depth * 1.7 * sway) * taper(u);
+        });
+        ctx.lineTo(length, 0);
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = fade(depth * 1.3, color);
+        ctx.fill();
+      });
+    },
+    // Kinetic Stardust: sparks thrown inwards by the sound.
+    stardust(length, depth, time, colors, seed) {
+      const count = Math.round(length / 9);
+      for (let i = 0; i < count; i += 1) {
+        const n = i + seed * 1000;
+        const u = (i + noise(n)) / count;
+        const level = at(u) ** 2;
+        const life = (time * (0.5 + noise(n + 1)) + noise(n + 2)) % 1;
+        ctx.globalAlpha = (1 - life) * Math.min(0.25 + level * 1.5, 1);
+        ctx.fillStyle = noise(n + 3) > 0.75 ? "#fff" : colors[i % 2];
+        const size = 0.8 + level * 3.5 * noise(n + 4);
+        ctx.beginPath();
+        ctx.arc(u * length, 2 + life * level * depth * 2 * taper(u), size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    // Kinetic Stage: equaliser bars with rounded ends.
+    kinetic(length, depth, time, colors) {
+      const count = Math.max(12, Math.round(length / 16));
+      ctx.strokeStyle = across(length, colors);
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let i = 0; i < count; i += 1) {
+        const u = (i + 0.5) / count;
+        const beat = 0.7 + 0.3 * Math.sin(i * 2.4 + time * 9);
+        ctx.moveTo(u * length, 0);
+        ctx.lineTo(u * length, 2 + at(u) ** 2 * depth * 1.2 * beat * taper(u));
+      }
+      ctx.stroke();
+    },
+    // Night Glass: thin ripples, like water running over a window.
+    glass(length, depth, time, colors, seed) {
+      ctx.strokeStyle = across(length, colors);
+      for (let ring = 0; ring < 3; ring += 1) {
+        trace(length, 7, (u) => {
+          const ripple = Math.sin(u * length * (0.028 + ring * 0.009) + time * (3 + ring) + seed + ring * 2);
+          return 3 + ring * 4 + at(u) ** 2 * depth * (0.35 + ring * 0.2) * (1 + ripple) * 0.7 * taper(u);
+        });
+        ctx.globalAlpha = 0.9 - ring * 0.28;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    },
+    // Matte Glass: a quiet row of beads that lengthen with the sound.
+    matte(length, depth, time, colors) {
+      const count = Math.max(16, Math.round(length / 26));
+      ctx.strokeStyle = across(length, colors);
+      ctx.lineCap = "round";
+      for (let i = 0; i < count; i += 1) {
+        const u = (i + 0.5) / count;
+        const level = at(u) ** 2;
+        const half = 1 + level * 8;
+        ctx.globalAlpha = 0.45 + Math.min(level, 0.55);
+        ctx.lineWidth = 4 + level * 5;
+        ctx.beginPath();
+        const y = 6 + level * depth * 0.35;
+        ctx.moveTo(u * length - half, y);
+        ctx.lineTo(u * length + half, y);
+        ctx.stroke();
+      }
+    },
+  };
 
   function draw(now) {
     frame = 0;
@@ -120,11 +211,12 @@
     }
     const depth = Math.min(w, h) * 0.1;
     const time = now / 1000;
+    const edge = EDGES[document.body.dataset.theme] ?? EDGES.constellation;
     for (const [x, y, turn, length] of [[0, 0, 0, w], [w, 0, 1, h], [w, h, 2, w], [0, h, 3, h]]) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate((turn * Math.PI) / 2);
-      side(length, depth, time, window.VinylAccent);
+      edge(length, depth, time, window.VinylAccent, turn);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -135,7 +227,7 @@
   function wake() {
     if (!frame) frame = requestAnimationFrame(draw);
   }
-  new MutationObserver(wake).observe(document.body, { attributeFilter: ["data-edge", "data-theme"] });
+  new MutationObserver(wake).observe(document.body, { attributeFilter: ["data-theme"] });
   document.addEventListener("visibilitychange", wake);
   reduced.addEventListener("change", wake);
   wake();

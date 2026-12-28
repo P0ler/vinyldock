@@ -50,6 +50,8 @@
       }
       const action = keys[event.code];
       if (!action || event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+      // On the song bar the arrows move within the song, not between songs.
+      if (event.code.startsWith("Arrow") && event.target.closest?.('[role="slider"]')) return;
       if (event.code === "Space" && event.target.closest?.("button")) {
         if (tabbing) return;
         event.target.blur(); // Otherwise releasing Space presses it as well.
