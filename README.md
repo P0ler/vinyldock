@@ -24,6 +24,10 @@ Taken from the running app.
 
 New, and not yet tried with a real account. Open the theme picker, press **Connect Spotify**, sign in on Spotify's page, then pick **vinyldock** in Spotify's device list. It needs Spotify Premium. Playback uses [librespot](https://github.com/librespot-org/librespot) and signs in as Spotify's desktop client; it is unofficial and not endorsed by Spotify, so it carries some risk to your account. Disconnect removes the saved sign-in. It is not in the 0.1.0 download yet.
 
+## YouTube Music inside vinyldock
+
+Open the theme picker, search under **YouTube Music** and click a song. It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`winget install yt-dlp`) and no account. Only the current song is kept on disk. This is unofficial and against YouTube's terms of service, and it can stop working when YouTube changes something. Your own playlists are not supported. It is not in the 0.1.0 download yet.
+
 ## Run from source
 
 ```powershell

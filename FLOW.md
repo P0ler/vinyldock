@@ -30,6 +30,17 @@ flowchart LR
 
 While vinyldock is the player, the media commands answer from it instead of from Windows.
 
+## YouTube Music
+
+```mermaid
+flowchart LR
+    A[search box] --> B[yt-dlp]
+    B --> C[results]
+    C -->|pick a song| D[yt-dlp fetches m4a into cache]
+    D --> E[local player and effects]
+    E --> F[media commands answer from it]
+```
+
 ## Audio effects
 
 ```mermaid

@@ -1,0 +1,59 @@
+/* The YouTube Music section of the theme panel. Load after themes.css. */
+
+#vd-youtube-query {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: #ffffff12;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  user-select: text;
+}
+#vd-youtube-query::placeholder { color: #b3b3b3; }
+#vd-youtube-query:focus-visible { outline: 2px solid #1ed760; outline-offset: -2px; }
+
+#vd-youtube-results {
+  max-height: 224px;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+#vd-youtube-results[hidden] { display: none; }
+
+/* The global round button style is undone here. */
+#vd-youtube-results .vd-song {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+}
+#vd-youtube-results .vd-song:hover { background: #ffffff17; filter: none; }
+#vd-youtube-results .vd-song:focus-visible { outline: 2px solid #1ed760; outline-offset: -2px; }
+#vd-youtube-results .vd-song :is(.vd-song-title, .vd-song-artist) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vd-song-names { flex: 1; min-width: 0; }
+.vd-song-title, .vd-song-artist { display: block; }
+.vd-song-title { font-size: 0.78rem; }
+.vd-song-artist, .vd-song-time { font-size: 0.7rem; color: #b3b3b3; }
+.vd-song-time { font-variant-numeric: tabular-nums; }
+#vd-youtube-results .vd-song:is([data-state="loading"], [data-state="playing"]) { background: #ffffff12; }
+#vd-youtube-results .vd-song:is([data-state="loading"], [data-state="playing"]) :is(.vd-song-title, .vd-song-time) { color: #1ed760; }
+
+#vd-youtube-status { margin-top: 6px; font-size: 0.75rem; color: #d5d2e0; overflow-wrap: anywhere; }
+#vd-youtube-status:empty { display: none; }
+body[data-theme] #vd-panel #vd-youtube-stop { margin-top: 8px; }
+#vd-youtube-stop[hidden] { display: none; }
