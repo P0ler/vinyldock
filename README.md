@@ -24,7 +24,7 @@ Taken from the running app.
 
 The library button (top right) opens a full screen with your playlists and search; the microphone button opens full-screen lyrics. Both are new and not in the 0.1.0 download yet.
 
-**Spotify.** Press **Connect Spotify** and sign in on Spotify's page once; no developer app is needed, but Spotify Premium is. Songs play inside vinyldock, which also shows up in Spotify's device list. A playlist or search shows its first 60 songs. This uses [librespot](https://github.com/librespot-org/librespot), signs in as Spotify's desktop client and reads playlists and search from Spotify's internal addresses. It is unofficial, can stop working, and carries some risk to your account. Disconnect removes the saved sign-in.
+**Spotify.** Press **Connect Spotify** and sign in on Spotify's page once; no developer app is needed, but Spotify Premium is. Songs play inside vinyldock, which also shows up in Spotify's device list. A playlist or search shows up to 1000 songs. This uses [librespot](https://github.com/librespot-org/librespot), signs in as Spotify's desktop client and reads playlists and search from Spotify's internal addresses. It is unofficial, can stop working, and carries some risk to your account. Disconnect removes the saved sign-in.
 
 **YouTube Music.** Choose it next to the search box. It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`winget install yt-dlp`) and no account, so your own YouTube playlists are not there. Only the current song is kept on disk. It is unofficial and against YouTube's terms of service.
 
