@@ -274,6 +274,11 @@ fn rows(answer: &Value) -> Vec<&Value> {
     all(answer, "musicResponsiveListItemRenderer")
 }
 
+/// Just the songs a search finds.
+pub fn songs(query: &str) -> Result<Vec<Song>, String> {
+    Ok(rows(&found(query, SONGS)?).into_iter().filter_map(row_song).collect())
+}
+
 #[tauri::command(async)]
 pub fn yt_search(query: String) -> Result<Results, String> {
     let query = query.trim();

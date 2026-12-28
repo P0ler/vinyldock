@@ -122,6 +122,7 @@ fn main() {
             youtube::account::account_sign_out,
             youtube::account::account_add_client,
             youtube::account::account_playlists,
+            youtube::spotify::spotify_import,
             youtube::api::yt_search,
             youtube::api::yt_home,
             youtube::api::yt_tracks,

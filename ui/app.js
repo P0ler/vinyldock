@@ -183,7 +183,7 @@
   const chips = element("div", { className: "va-chips" });
   const sideList = element("ul", { className: "va-side-list" });
   // A playlist added from its link.
-  const linkInput = element("input", { className: "va-addlink", type: "text", placeholder: "Paste a playlist link, then Enter", hidden: true, spellcheck: false });
+  const linkInput = element("input", { className: "va-addlink", type: "text", placeholder: "YouTube or Spotify link, then Enter", hidden: true, spellcheck: false });
   linkInput.setAttribute("aria-label", "Playlist link");
   const linkBox = linkInput;
   const accountButton = button("va-chip va-account", "", () => accountClicked());
@@ -494,7 +494,34 @@
     ]);
   }
 
+  // A public Spotify playlist is copied into one of this computer's own.
+  let importing = false;
+
+  async function addSpotify(link) {
+    if (importing) return say("Still copying the last one.");
+    importing = true;
+    say("Copying from Spotify. This can take a minute…");
+    try {
+      const found = await invoke("spotify_import", { link });
+      if (!list(found?.songs).length) return say("None of its songs were found.");
+      const playlist = { id: `local:${Date.now().toString(36)}`, name: found.title, songs: found.songs };
+      library.playlists.unshift(playlist);
+      changed();
+      linkInput.value = "";
+      linkInput.hidden = true;
+      open("playlist", { id: playlist.id });
+      const missed = found.missed ? `, ${found.missed} not found` : "";
+      say(`Copied ${found.songs.length} songs${missed}.`);
+    } catch (error) {
+      console.warn("spotify_import failed:", error);
+      say(reason(error, "That playlist could not be copied."));
+    } finally {
+      importing = false;
+    }
+  }
+
   async function addLink(text) {
+    if (/spotify[.:]/.test(text)) return addSpotify(text.trim());
     const listId = /[?&]list=([\w-]+)/.exec(text)?.[1];
     if (!listId) return say("That is not a playlist link.");
     const id = listId.startsWith("VL") ? listId : `VL${listId}`;

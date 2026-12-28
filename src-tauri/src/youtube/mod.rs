@@ -4,6 +4,7 @@
 
 pub mod account;
 pub mod api;
+pub mod spotify;
 
 use crate::media::{Action, Track};
 use crate::player::{commands as player, Player};
