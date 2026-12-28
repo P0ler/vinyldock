@@ -9,6 +9,7 @@
   const KINDS = { album: "Album", playlist: "Playlist", artist: "Artist" };
   const FILTERS = [["all", "All"], ["songs", "Songs"], ["artists", "Artists"], ["albums", "Albums"], ["playlists", "Playlists"]];
   const ICONS = {
+    user: "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8 M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500",
     home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
     search: "M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15 M16 16l5 5",
     library: "M4 3v18 M9.5 3v18 M15 4l5 16",
@@ -131,12 +132,41 @@
     emit("vinyldock:library", detail);
   }
 
-  const isLiked = (id) => library.liked.some((song) => song.id === id);
+  // Spotify's Liked Songs are shown in the same list, after your own. They are
+  // looked up the first time the list is opened.
+  let spotifyLiked = null; // Spotify's card for them.
+  let spotifyLikes = null; // Their songs, once looked up.
+
+  function likedSongs() {
+    const seen = new Set(library.liked.map((song) => song.id));
+    return library.liked.concat((spotifyLikes ?? []).filter((song) => !seen.has(song.id) && seen.add(song.id)));
+  }
+
+  async function loadLikes() {
+    const card = spotifyLiked;
+    if (!card || spotifyLikes) return false;
+    const found = await tracks(card.id);
+    if (spotifyLiked !== card) return false;
+    spotifyLikes = list(found?.songs);
+    renderSidebar();
+    return true;
+  }
+
+  const likedCount = () => {
+    const count = likedSongs().length;
+    const words = count === 1 ? "1 song" : `${count} songs`;
+    return spotifyLiked && !spotifyLikes ? `${words} + Spotify` : words;
+  };
+  const likedOnSpotify = (id) => (spotifyLikes ?? []).some((song) => song.id === id);
+  const isLiked = (id) => library.liked.some((song) => song.id === id) || likedOnSpotify(id);
   const isSaved = (id) => library.saved.some((card) => card.id === id);
   const playlistById = (id) => library.playlists.find((playlist) => playlist.id === id);
 
   function toggleLike(song) {
     if (!song?.id) return;
+    if (likedOnSpotify(song.id) && !library.liked.some((it) => it.id === song.id)) {
+      return say("Liked on Spotify. vinyldock only reads it, so remove it there.");
+    }
     const liked = !isLiked(song.id);
     library.liked = liked ? [{ ...song }, ...library.liked] : library.liked.filter((it) => it.id !== song.id);
     changed({ id: song.id, liked });
@@ -186,9 +216,6 @@
   const linkInput = element("input", { className: "va-addlink", type: "text", placeholder: "YouTube or Spotify link, then Enter", hidden: true, spellcheck: false });
   linkInput.setAttribute("aria-label", "Playlist link");
   const linkBox = linkInput;
-  const accountButton = button("va-chip va-account", "", () => accountClicked());
-  const spotifyButton = button("va-chip va-account va-spotify", "", () => spotifyClicked());
-  const spotifyNote = element("p", { className: "va-spotify-note", textContent: "Unofficial. Only reads your Spotify playlists." });
   let spotify = []; // Spotify's playlists, not stored here either.
   let spotifySignedIn = false;
   let account = []; // The signed-in account's playlists, not stored here.
@@ -200,7 +227,7 @@
       element("div", { className: "va-side-head" },
         icon("library"), element("h2", { textContent: "Your Library" }),
         button("va-round", "Add a playlist", (event) => addMenu(event), icon("plus"))),
-      chips, linkBox, sideList, accountButton, spotifyButton, spotifyNote));
+      chips, linkBox, sideList));
 
   const backButton = button("va-history", "Go back", () => back(), icon("back"));
   const forwardButton = button("va-history", "Go forward", () => forward(), icon("forward"));
@@ -214,11 +241,12 @@
   clear.hidden = true;
   const gear = button("va-round va-gear", "Settings", () => emit("vinyldock:settings"), icon("gear"));
   gear.id = "app-settings";
+  const accountMenuButton = button("va-round va-account", "Account", (event) => accountMenu(event), icon("user"));
   const spacer = element("div", { className: "va-spacer" });
   const top = element("header", { className: "va-top" },
     backButton, forwardButton,
     element("div", { className: "va-search" }, icon("search"), query, clear),
-    spacer, gear);
+    spacer, accountMenuButton, gear);
   for (const node of [top, spacer]) node.setAttribute("data-tauri-drag-region", "");
 
   const view = element("div", { className: "va-view" });
@@ -475,8 +503,7 @@
   function renderSidebar() {
     const entries = [];
     if (!libraryKind || libraryKind === "playlist") {
-      const count = library.liked.length;
-      entries.push({ id: "liked", name: "Liked Songs", detail: `Playlist • ${count === 1 ? "1 song" : `${count} songs`}`,
+      entries.push({ id: "liked", name: "Liked Songs", detail: `Playlist • ${likedCount()}`,
         art: likedCover(), open: () => open("liked") });
       for (const playlist of library.playlists) {
         entries.push({ id: playlist.id, name: playlist.name, detail: "Playlist • You",
@@ -501,8 +528,6 @@
           art: cover(card.cover), open: () => openCard(card) });
       }
     }
-    accountButton.textContent = signedIn ? "Sign out of Google" : "Sign in for your playlists";
-    spotifyButton.textContent = spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify";
     sideList.replaceChildren(...entries.map(sideEntry));
     if (!entries.length) {
       sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
@@ -531,6 +556,15 @@
   }
 
   // ---- Your account and links ----
+
+  function accountMenu(event) {
+    event.stopPropagation();
+    const box = event.currentTarget.getBoundingClientRect();
+    showMenu(box.right - 220, box.bottom + 4, [
+      { label: signedIn ? "Sign out of Google" : "Sign in to Google", run: () => accountClicked() },
+      { label: spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify (unofficial)", run: () => spotifyClicked() },
+    ]);
+  }
 
   function addMenu(event) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -698,22 +732,27 @@
       if (on && request === spotifyLoads) say(reason(error, "Your Spotify playlists could not be loaded."));
     }
     if (request !== spotifyLoads) return false;
-    const likedFirst = (it) => (it.title === "Liked Songs" ? 0 : 1);
-    spotify = found.filter((card) => card?.id).sort((a, b) => likedFirst(a) - likedFirst(b));
+    const isLikes = (it) => it.id.endsWith(":collection");
+    const cards = found.filter((card) => card?.id);
+    spotifyLiked = cards.find(isLikes) ?? null;
+    spotify = cards.filter((card) => !isLikes(card));
     renderSidebar();
+    if (current().name === "liked") refresh(true);
     return true;
   }
 
   async function spotifyChanged() {
     forgetTracks(true);
     spotify = [];
+    spotifyLiked = null;
+    spotifyLikes = null;
     if (!(await loadSpotify())) return;
     if (!spotifySignedIn) {
       if (forget((page) => isSpotify(page.id ?? ""))) route();
       else arrows();
     } else {
       if (isSpotify(current().id ?? "")) refresh(true);
-      say(`Spotify connected. ${spotify.length} playlists.`);
+      say(`Spotify connected. ${spotify.length} playlists${spotifyLiked ? " and your likes" : ""}.`);
     }
   }
 
@@ -947,7 +986,10 @@
   // Up to eight shortcuts: liked songs, then what was played or kept lately.
   function shortcuts() {
     const entries = [{ id: "liked", name: "Liked Songs", art: likedCover(), open: () => open("liked"),
-      play: library.liked.length ? () => play(library.liked, 0, "liked") : null }];
+      play: library.liked.length || spotifyLiked
+        ? () => loadLikes().catch((error) => say(reason(error, "Your Spotify likes could not be loaded.")))
+          .then(() => play(likedSongs(), 0, "liked"))
+        : null }];
     const seen = new Set(["liked"]);
     const add = (entry) => {
       if (entries.length < 8 && !seen.has(entry.id)) entries.push(entry);
@@ -1041,7 +1083,17 @@
   // Liked songs, the user's own playlists, and albums, playlists and artists.
   async function renderCollection(page, request) {
     if (page.name === "liked") {
-      drawCollection(page, { kind: "Playlist", title: "Liked Songs", songs: library.liked, art: likedCover(), tint: 250 });
+      drawCollection(page, { kind: "Playlist", title: "Liked Songs", songs: likedSongs(), art: likedCover(), tint: 250 });
+      if (!spotifyLiked || spotifyLikes) return;
+      const waiting = note(`Adding your Spotify likes. ${SPOTIFY_WAIT}`);
+      waiting.setAttribute("role", "status");
+      view.append(waiting);
+      try {
+        if ((await loadLikes()) && request === renders) refresh(true);
+      } catch (error) {
+        console.warn("yt_tracks failed:", error);
+        if (request === renders) waiting.textContent = reason(error, "Your Spotify likes could not be loaded.");
+      }
       return;
     }
     if (page.id.startsWith("local:")) {

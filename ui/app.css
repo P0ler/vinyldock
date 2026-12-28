@@ -284,9 +284,6 @@
 
 #app .va-addlink { flex: none; margin: 0 12px 8px; padding: 8px 10px; border: 1px solid #333; border-radius: 4px; background: #1f1f1f; color: #fff; font: inherit; font-size: 13px; user-select: text; }
 #app .va-addlink[hidden] { display: none; }
-#app .va-account { flex: none; margin: 8px 12px 12px; }
-#app .va-spotify { margin: -4px 12px 4px; }
-#app .va-spotify-note { flex: none; margin: 0 12px 10px; color: #a7a7a7; font-size: 11px; }
 #app .va-waiting::after { content: ""; width: 28px; height: 28px; border: 3px solid #ffffff33; border-top-color: #1ed760; border-radius: 50%; animation: va-spin 0.9s linear infinite; }
 @keyframes va-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { #app .va-waiting::after { animation: none; } }

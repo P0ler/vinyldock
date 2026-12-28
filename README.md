@@ -105,9 +105,9 @@ Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
 
 Music is never played from Spotify. vinyldock reads names, then looks each song up on YouTube Music, so a song can come out as another version or not be found.
 
-### Sign in (new, untested with a real account)
+### Sign in (new)
 
-Press **Sign in to Spotify** under your library and finish in your browser. Your playlists and Liked Songs are listed; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
+Press the account button at the top, choose **Sign in to Spotify** and finish in your browser. Your playlists are listed and your Spotify likes join **Liked Songs**; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
 
 This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It only reads your library.
 
