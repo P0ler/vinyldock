@@ -1,12 +1,15 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[allow(dead_code)] // Not played through yet; that is the rest of stage 5.
+mod dsp;
+mod lyrics;
 mod media;
 
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Manager, PhysicalPosition, WindowEvent,
 };
 
 fn show_window(app: &AppHandle) {
@@ -15,6 +18,23 @@ fn show_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// Show or hide the floating lyric pill, placed at the top centre of the screen.
+#[tauri::command]
+fn set_pill(app: AppHandle, visible: bool) -> Result<(), String> {
+    let pill = app.get_webview_window("pill").ok_or("pill window is missing")?;
+    let result = if visible {
+        if let (Ok(Some(monitor)), Ok(size)) = (pill.primary_monitor(), pill.outer_size()) {
+            let x = (monitor.size().width as i32 - size.width as i32) / 2;
+            let origin = monitor.position();
+            let _ = pill.set_position(PhysicalPosition::new(origin.x + x, origin.y + 8));
+        }
+        pill.show()
+    } else {
+        pill.hide()
+    };
+    result.map_err(|e| e.to_string())
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
@@ -63,7 +83,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             media::now_playing,
             media::artwork,
-            media::control
+            media::control,
+            lyrics::lyrics,
+            set_pill
         ])
         .run(tauri::generate_context!())
         .expect("failed to start vinyldock");
