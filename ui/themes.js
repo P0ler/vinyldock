@@ -316,4 +316,7 @@
   reduced.addEventListener("change", redraw);
 
   apply({});
+
+  // Keeps the Constellation clock current when nothing else redraws.
+  setInterval(() => look.theme === "constellation" && redrawStill(), 10000);
 })();

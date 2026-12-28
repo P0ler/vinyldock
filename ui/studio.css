@@ -1,8 +1,8 @@
 /* Studio drawer. Load after the other styles. */
 
 /* Keeps the player clear of the Studio button. Cinema hides the button and has its own dock. */
-body.st-on:not([data-theme="cinema"]) main { margin-bottom: 46px; }
-body.st-on:not([data-theme="cinema"], [data-theme="kinetic"], [data-theme="glass"], [data-theme="matte"]) main { height: calc(100vh - 94px); }
+body.st-on:not([data-theme="cinema"], [data-theme="stardust"]) main { margin-bottom: 46px; }
+body.st-on:not([data-theme="cinema"], [data-theme="stardust"], [data-theme="constellation"], [data-theme="kinetic"], [data-theme="glass"], [data-theme="matte"]) main { height: calc(100vh - 94px); }
 
 /* The global round button style is undone here. */
 body #st-open,
