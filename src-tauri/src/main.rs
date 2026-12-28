@@ -4,9 +4,11 @@
 #[allow(dead_code)] // Some processor settings are not exposed by the player yet.
 mod dsp;
 mod files;
+mod artwork;
 mod lyrics;
 mod media;
 mod player;
+mod system_audio;
 mod shortcuts;
 mod wallpaper;
 
@@ -91,6 +93,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .manage(player::Player::new())
+        .manage(system_audio::SystemAudio::new())
         .setup(|app| {
             build_tray(app)?;
             shortcuts::register(app)?;
@@ -111,8 +114,15 @@ fn main() {
             media::artwork,
             media::control,
             lyrics::lyrics,
+            artwork::hires_artwork,
             set_pill,
             files::pick_files,
+            system_audio::commands::system_audio_devices,
+            system_audio::commands::system_audio_start,
+            system_audio::commands::system_audio_stop,
+            system_audio::commands::system_audio_status,
+            system_audio::commands::system_audio_spectrum,
+            system_audio::commands::system_audio_set,
             player::commands::player_load,
             player::commands::player_enqueue,
             player::commands::player_remove,

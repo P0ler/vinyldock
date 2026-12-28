@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 
 const buttons = ["previous", "toggle", "next"].map($);
 let trackKey = "";
+let hires = false; // The full-size cover has replaced the thumbnail.
 let artworkTries = 0;
 
 function clock(ms) {
@@ -45,12 +46,26 @@ async function updateArtwork(track) {
   if (key !== trackKey) {
     trackKey = key;
     artworkTries = 3;
+    hires = false;
     $("art").hidden = true;
+    if (track) upgradeArtwork(track, key);
   }
   if (!track || artworkTries === 0) return;
   artworkTries -= 1;
   const url = await invoke("artwork");
+  if (url && key === trackKey && !hires) {
+    $("art").src = url;
+    $("art").hidden = false;
+  }
+}
+
+// Swaps the small thumbnail Windows supplies for the full-size cover, if the
+// same song can be found.
+async function upgradeArtwork(track, key) {
+  const { title, artist, album = "" } = track;
+  const url = await invoke("hires_artwork", { title, artist, album }).catch(() => null);
   if (url && key === trackKey) {
+    hires = true;
     $("art").src = url;
     $("art").hidden = false;
   }
