@@ -17,12 +17,6 @@
    dark parts and keeps the bright ones. */
 body.vd-has-video :is(#vd-scene, #sd-canvas) { mix-blend-mode: screen; }
 
-/* The blurred cover art would hide the video. */
-body.vd-has-video[data-theme="frost"] #backdrop:not([hidden]) { display: none; }
-
-/* Dark text: keep the video faint over the light page. */
-body[data-theme="paper"] #vd-video { filter: none; opacity: 0.25; }
-
 #vd-video-status { margin-top: 6px; font-size: 0.75rem; color: #d5d2e0; }
 #vd-video-status:empty { display: none; }
 body[data-theme] .vd-choice:disabled { opacity: 0.35; cursor: default; }

@@ -279,8 +279,8 @@
     button.textContent = glyph;
     button.setAttribute("aria-label", label);
     button.addEventListener("click", () => {
-      // The picker's theme buttons are the second group in its panel.
-      const themes = [...document.querySelectorAll("#vd-panel section:nth-of-type(2) .vd-choice")];
+      // The picker's theme buttons are the first group in its panel.
+      const themes = [...document.querySelectorAll("#vd-panel section:nth-of-type(1) .vd-choice")];
       const at = themes.findIndex((choice) => choice.getAttribute("aria-pressed") === "true");
       themes[(at + step + themes.length) % themes.length]?.click();
     });

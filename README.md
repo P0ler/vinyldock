@@ -16,7 +16,7 @@ Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%
 
 - Shows the current song from Spotify, Apple Music or a browser, with playback controls
 - Synced lyrics, a floating lyric pill and shareable lyric cards
-- Visual themes (vinyl, CD, glass, pixel, rain, retro amp) and live wallpaper
+- Six visual themes (Cinematic Glass, Kinetic Stardust, Constellation, Kinetic Stage, Night Glass, Matte Glass) and live wallpaper
 - Local FLAC/MP3 player with EQ, spatial modes, speed controls and ambient sounds
 - The same audio effects on other apps, through a virtual audio cable driver
 
