@@ -25,7 +25,7 @@ body[data-theme="constellation"] {
 
   #record { grid-area: art; width: 42px; margin: 0; border-radius: 11px; background: #ffffff14; box-shadow: none; animation: none; }
   #record::after, #art { inset: 0; width: 100%; height: 100%; border-radius: 11px; }
-  .spindle, #source, .timeline span, .lyrics { display: none; }
+  .spindle, #source, .timeline span { display: none; }
   .info { grid-area: info; }
   h1 { font-size: 0.8rem; }
   #artist { margin: 0; font-size: 0.68rem; color: #ffffffb3; }

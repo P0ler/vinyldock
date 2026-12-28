@@ -1,0 +1,136 @@
+/* One player bar for every theme, after Spotify's: cover and song on the left,
+   controls over the song bar in the middle, the rest on the right. The long
+   selectors are there to outrank each theme's own dock styles. */
+
+html body[data-theme] main {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 0.8fr);
+  grid-template-areas: "art info controls extra" "art info bar extra";
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 2px;
+  width: min(calc(100% - 128px), 820px);
+  height: auto;
+  margin: 0 0 12px;
+  padding: 10px 16px 10px 10px;
+  border: none;
+  border-radius: 12px;
+  background: #121212eb;
+  backdrop-filter: none;
+  box-shadow: 0 8px 28px #0008;
+  text-align: left;
+  color: #fff;
+}
+html body[data-theme] main #record { grid-area: art; width: 56px; margin: 0; border-radius: 6px; }
+html body[data-theme] main :is(#record::after, #art) { border-radius: 6px; }
+html body[data-theme] main .info { grid-area: info; min-width: 0; }
+html body[data-theme] main :is(h1, #artist) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html body[data-theme] main h1 { font-size: 0.875rem; font-weight: 600; }
+html body[data-theme] main #artist { margin: 2px 0 0; font-size: 0.72rem; color: #b3b3b3; }
+
+/* Controls: grey skip arrows around a white round play button. */
+html body[data-theme] main nav { grid-area: controls; justify-content: center; gap: 14px; }
+html body[data-theme] main nav button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 0; /* The glyphs are replaced by the shapes below. */
+  color: #b3b3b3;
+  transition: color 0.12s, transform 0.12s;
+}
+html body[data-theme] main nav button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+html body[data-theme] main nav button:hover:enabled { color: #fff; filter: none; }
+html body[data-theme] main nav button:active:enabled { transform: scale(0.94); }
+html body[data-theme] main nav #toggle { background: #fff; color: #000; }
+html body[data-theme] main nav #toggle:hover:enabled { color: #000; transform: scale(1.06); }
+html body[data-theme] main nav #toggle::before { width: 14px; height: 14px; }
+#previous { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M3%202h2v5l8-5v12l-8-5v5H3z%27/%3E%3C/svg%3E"); }
+#next { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M13%202h-2v5L3%202v12l8-5v5h2z%27/%3E%3C/svg%3E"); }
+#toggle { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M4%202.5v11l10-5.500z%27/%3E%3C/svg%3E"); }
+#toggle[data-playing="true"] { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Cpath%20d%3D%27M3.500%202.500h3v11h-3z%20M9.500%202.500h3v11h-3z%27/%3E%3C/svg%3E"); }
+
+/* Song bar with the time on each side; a round handle shows on hover. */
+html body[data-theme] main .timeline { grid-area: bar; gap: 8px; margin: 0; }
+html body[data-theme] main .timeline span {
+  display: block;
+  min-width: 2.6em;
+  text-align: center;
+  font-size: 0.68rem;
+  color: #a7a7a7;
+}
+html body[data-theme] main .bar { height: 4px; border-radius: 2px; background: #ffffff33; }
+html body[data-theme] main #fill { position: relative; border-radius: 2px; background: #fff; }
+html body[data-theme] main .bar:is(:hover, :focus-visible, :active) #fill { background: #1ed760; }
+html body[data-theme] main .bar:is(:hover, :focus-visible, :active) #fill::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* Right side: Romanize. The pill has a keyboard shortcut instead of a button. */
+html body[data-theme] main .lyrics { grid-area: extra; flex: none; justify-self: end; margin: 0; }
+html body[data-theme] main :is(.lyrics-heading, .lyrics-badge, .lyrics-panel) { display: none; }
+html body[data-theme] main .lyrics-toggle:not(.lyrics-romanize) { display: none; }
+html body[data-theme] main .lyrics-romanize {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 0;
+  color: #b3b3b3;
+}
+html body[data-theme] main .lyrics-romanize::before { content: "Aa"; font-size: 0.85rem; font-weight: 700; }
+html body[data-theme] main .lyrics-romanize:hover { color: #fff; background: #ffffff14; }
+html body[data-theme] main .lyrics-romanize[aria-pressed="true"] { color: #1ed760; }
+
+/* Studio and Share: quiet round icons in the lower corners, like Themes above. */
+html body[data-theme] :is(#st-open, #vd-share-open):not([hidden]) {
+  display: grid;
+  place-items: center;
+  bottom: 14px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #121212cc;
+  color: #b3b3b3;
+  font-size: 0;
+}
+html body[data-theme] #st-open { left: 14px; }
+html body[data-theme] #vd-share-open { right: 14px; }
+html body[data-theme] :is(#st-open, #vd-share-open):hover { color: #fff; background: #242424; }
+:is(#st-open, #vd-share-open) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+/* A narrow window drops the middle column. */
+@media (max-width: 640px) {
+  html body[data-theme] main {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "art info controls" "bar bar bar";
+    width: calc(100% - 24px);
+    margin-bottom: 60px;
+  }
+  html body[data-theme] main #record { width: 44px; }
+  html body[data-theme] main .lyrics { display: none; }
+}

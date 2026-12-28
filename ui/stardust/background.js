@@ -19,23 +19,12 @@ uniform vec3 uFirst, uSecond;
 uniform float uDpr, uMix, uTime, uEnergy, uProgress;
 out vec4 color;
 
-const float HALF_PI = 1.5707963;
-
-float box(vec2 p, vec2 half_, float r) {
-  vec2 q = abs(p) - half_ + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
 vec3 screenBlend(vec3 a, vec3 b) { return 1.0 - (1.0 - a) * (1.0 - b); }
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y * uDpr - gl_FragCoord.y) / uDpr;
-  float inset = clamp(min(uSize.x, uSize.y) * 0.025, 8.0, 18.0);
-  float radius = inset * 2.4;
   vec2 centre = uSize * 0.5;
-  vec2 halfSize = centre - inset;
-  float d = box(p - centre, halfSize, radius);
-  vec2 n = (p - centre) / halfSize;
+  vec2 n = (p - centre) / centre;
 
   // The enlarged cover, over a palette gradient that shows when there is none.
   float side = max(uSize.x, uSize.y) * (1.3 + 0.04 * sin(uTime * 0.07));
@@ -58,31 +47,14 @@ void main() {
   c = screenBlend(c, clamp((uFirst * one * 0.34 + uSecond * two * 0.3) * uEnergy, 0.0, 1.0));
   c *= 1.0 - 0.5 * smoothstep(0.35, 1.35, length(n));
 
-  // Outside the screen: near black, with the colours spilling a little.
-  vec3 spill = mix(uFirst, uSecond, clamp(p.x / uSize.x, 0.0, 1.0));
-  vec3 outside = spill * (0.025 + 0.2 * exp(-max(d, 0.0) / (inset * 0.55)) * uEnergy);
-  float inside = clamp(0.5 - d * uDpr, 0.0, 1.0);
-  vec3 result = mix(outside, c, inside);
-  result += spill * 0.16 * (1.0 - smoothstep(0.0, 1.2, abs(d + 0.6))); // Rim.
-
-  // Progress follows the bottom edge and both lower corners.
-  float left = inset, right = uSize.x - inset, bottom = uSize.y - inset;
-  float straight = right - left - radius * 2.0;
-  float cy = bottom - radius;
-  if (uProgress >= 0.0 && p.y >= cy) {
-    float along;
-    if (p.x < left + radius) along = radius * atan(p.y - cy, left + radius - p.x);
-    else if (p.x > right - radius) along = radius * (HALF_PI + atan(p.x - right + radius, p.y - cy)) + straight;
-    else along = radius * HALF_PI + p.x - left - radius;
-    float total = straight + radius * HALF_PI * 2.0;
-    float done = uProgress * total;
-    float edge = abs(d + 1.5);
-    vec3 paint = mix(uSecond, uFirst, along / total);
-    float filled = clamp(done - along + 0.5, 0.0, 1.0);
-    result = mix(result, paint, filled * clamp(1.75 - edge, 0.0, 1.0));
-    result += paint * filled * 0.35 * exp(-edge / 4.0) * inside;
-    float head = length(vec2(along - done, d + 1.5));
-    result += paint * 0.6 * exp(-head / 4.0) * step(0.001, uProgress);
+  // Progress is a thin line along the very bottom.
+  vec3 result = c;
+  if (uProgress >= 0.0) {
+    float along = p.x / uSize.x;
+    float up = uSize.y - p.y;
+    vec3 paint = mix(uSecond, uFirst, along);
+    float filled = clamp((uProgress - along) * uSize.x + 0.5, 0.0, 1.0);
+    result = mix(result, paint, filled * clamp(3.5 - up, 0.0, 1.0));
   }
 
   float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

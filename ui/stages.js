@@ -1,20 +1,18 @@
 // Lyric stage themes: kinetic words over blurred cover art, and a rainy
-// window in dark and matte finishes. Load before themes.js.
+// window in a matte finish. Load before themes.js.
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const GLIDE_MS = 480;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, nextText, startMs, endMs, positionMs, playing }
   let receivedAt = 0;
-  let title = "";
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
     line = detail?.text ? detail : null;
     receivedAt = performance.now();
   });
-  window.addEventListener("vinyldock:track", ({ detail }) => (title = detail?.title ?? ""));
 
-  const currentText = () => line?.text || title || "waiting for music";
+  const currentText = () => line?.text ?? ""; // Instrumental parts stay blank.
   const unit = (i, salt) => Math.abs((Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1);
   const ease = (t) => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
 
@@ -81,10 +79,10 @@
     ctx.fill();
   }
 
-  function rainyWindow(ctx, w, h, time, matte) {
+  function rainyWindow(ctx, w, h, time) {
     const base = ctx.createLinearGradient(0, 0, 0, h);
-    base.addColorStop(0, matte ? "#2b2f3b" : "#090a11");
-    base.addColorStop(1, matte ? "#282a35" : "#0d0c15");
+    base.addColorStop(0, "#2b2f3b");
+    base.addColorStop(1, "#282a35");
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
 
@@ -94,17 +92,15 @@
       const x = unit(i, 5) * w + Math.sin(time * 0.12 + i) * 18;
       const y = unit(i, 6) * h + Math.cos(time * 0.09 + i * 2) * 12;
       const flicker = 0.85 + 0.15 * Math.sin(time * 0.7 + i * 3);
-      ctx.globalAlpha = (matte ? 0.11 : 0.19) * flicker;
+      ctx.globalAlpha = 0.11 * flicker;
       ctx.drawImage(lights[i % lights.length], x - radius, y - radius, radius * 2, radius * 2);
     }
     ctx.globalAlpha = 1;
 
-    if (matte) {
-      ctx.fillStyle = "rgba(160,170,200,0.07)";
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = ctx.createPattern(grain, "repeat");
-      ctx.fillRect(0, 0, w, h);
-    }
+    ctx.fillStyle = "rgba(160,170,200,0.07)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = ctx.createPattern(grain, "repeat");
+    ctx.fillRect(0, 0, w, h);
 
     // Thin streaks of falling rain, fading towards their tail.
     ctx.lineWidth = 1;
@@ -114,7 +110,7 @@
       const y = ((unit(i, 9) * h + time * (120 + unit(i, 10) * 240)) % (h + length)) - length;
       const streak = ctx.createLinearGradient(x, y, x, y + length);
       streak.addColorStop(0, "rgba(210,220,255,0)");
-      streak.addColorStop(1, `rgba(210,220,255,${matte ? 0.16 : 0.24})`);
+      streak.addColorStop(1, "rgba(210,220,255,0.16)");
       ctx.strokeStyle = streak;
       ctx.beginPath();
       ctx.moveTo(x + 3, y);
@@ -131,7 +127,7 @@
       ctx.fillRect(x - 1, y - 60, 2, 60);
       drop(ctx, x, y, 3.2);
     }
-    bigLyrics(ctx, w, h, matte);
+    bigLyrics(ctx, w, h, true);
   }
 
   function wrap(ctx, text, width) {
@@ -305,23 +301,7 @@
 
   window.VinylScenes = Object.assign(window.VinylScenes || {}, {
     kinetic,
-    glass: (ctx, w, h, time) => rainyWindow(ctx, w, h, time, false),
-    matte: (ctx, w, h, time) => rainyWindow(ctx, w, h, time, true),
+    matte: rainyWindow,
   });
 
-  // Matte / Dark Glass switch, shown only on the rainy window themes.
-  const toggle = document.createElement("div");
-  toggle.id = "vd-finish";
-  for (const [theme, label] of [["matte", "Matte"], ["glass", "Dark Glass"]]) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.finish = theme;
-    button.textContent = label;
-    button.addEventListener("click", () => {
-      const name = theme === "matte" ? "Matte Glass" : "Night Glass";
-      [...document.querySelectorAll(".vd-choice")].find((choice) => choice.textContent === name)?.click();
-    });
-    toggle.append(button);
-  }
-  document.body.append(toggle);
 })();

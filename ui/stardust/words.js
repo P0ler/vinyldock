@@ -380,21 +380,6 @@
     draw(gl, get(gl, line.text, true), 0, 0, 1, arrive * stay * fade, 0, 0, 1);
   }
 
-  let title = "";
-  let titleAt = 0;
-
-  // No lyrics: the title, breathing very slowly.
-  function drawTitle(gl, state, now) {
-    if (state.title !== title) {
-      title = state.title;
-      titleAt = now;
-    }
-    if (!title) return;
-    const scale = state.reduced ? 1 : 1 + 0.03 * Math.sin(state.positionMs / 2600);
-    const fade = Math.min(smooth(0, 900, now - titleAt), smooth(0, 900, now - changedAt));
-    draw(gl, get(gl, title, true), 0, 0, scale, 0.85 * fade, 0, 0, 1);
-  }
-
   const layer = {
     order: 2,
 
@@ -451,9 +436,7 @@
       }
 
       const now = performance.now();
-      if (!nodes.length) {
-        drawTitle(gl, state, now);
-      } else {
+      if (nodes.length) { // No lyrics: nothing to write.
         const fade = smooth(0, 500, now - changedAt);
         if (state.reduced) drawStill(gl, state, fade);
         else drawFlight(gl, state, fade);

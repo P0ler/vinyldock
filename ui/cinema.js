@@ -1,10 +1,7 @@
-// Cinematic Glass theme: an inset rounded screen with the cover blurred behind
+// Cinematic Glass theme: the cover blurred across the whole window behind
 // large word-by-word lyrics. Registers a scene for themes.js, so load before it.
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
-  const INSET = 12;
-  const RADIUS = 32;
-  const STRIP = 34;
   const FADE_MS = 420;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, nextText, startMs, endMs, positionMs, playing }
@@ -62,29 +59,9 @@
     colors = [pixels[0].rgb, pixels[60].rgb];
   }
 
-  function screenPath(ctx, w, h) {
-    ctx.beginPath();
-    ctx.roundRect(INSET, INSET, w - INSET * 2, h - INSET * 2, RADIUS);
-  }
-
   function background(ctx, w, h, time) {
     ctx.fillStyle = "#050507";
     ctx.fillRect(0, 0, w, h);
-    // Ambient light spilling around the enclosure, in the cover's colours.
-    ctx.save();
-    ctx.shadowBlur = 26;
-    ctx.fillStyle = "#08080b";
-    for (const [rgb, dx] of [[colors[0], -5], [colors[1], 5]]) {
-      ctx.shadowColor = `rgba(${rgb},0.55)`;
-      ctx.shadowOffsetX = dx;
-      screenPath(ctx, w, h);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.save();
-    screenPath(ctx, w, h);
-    ctx.clip();
     if (cover()) {
       const side = Math.max(w, h) * 1.2;
       const drift = Math.sin(time * 0.08) * w * 0.02;
@@ -93,7 +70,6 @@
     ctx.fillStyle = "rgba(5,5,9,0.83)";
     ctx.fillRect(0, 0, w, h);
     rain(ctx, w, h, time);
-    ctx.restore();
   }
 
   function rain(ctx, w, h, time) {
@@ -116,31 +92,6 @@
       ctx.fillRect(unit(i, 9) * w, y, size, size);
     }
     ctx.globalAlpha = 1;
-  }
-
-  // The black strip on top: cover thumbnail and a small level indicator.
-  function strip(ctx, w, time, playing) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(INSET, INSET, w - INSET * 2, STRIP, [RADIUS, RADIUS, 0, 0]);
-    ctx.fillStyle = "#000";
-    ctx.fill();
-    const art = cover();
-    const x = w / 2 - Math.min(w * 0.1, 80);
-    if (art) {
-      ctx.beginPath();
-      ctx.roundRect(x, INSET + 7, 20, 20, 5);
-      ctx.clip();
-      ctx.drawImage(art, x, INSET + 7, 20, 20);
-    }
-    ctx.restore();
-    ctx.fillStyle = `rgb(${colors[0]})`;
-    const bars = w / 2 + Math.min(w * 0.1, 80) - 20;
-    // Timed animation: there is no audio signal to measure for other apps.
-    for (let i = 0; i < 6; i += 1) {
-      const level = playing ? 3 + Math.abs(Math.sin(time * (3 + unit(i, 10) * 4) + i)) * 10 : 2;
-      ctx.fillRect(bars + i * 4, INSET + STRIP / 2 - level / 2, 2, level);
-    }
   }
 
   function wrap(ctx, text, width) {
@@ -193,7 +144,7 @@
   }
 
   function lyrics(ctx, w, h) {
-    const text = line?.text || track?.title || "Waiting for music";
+    const text = line?.text ?? ""; // Instrumental parts stay blank.
     if (text !== shownText) {
       previousText = shownText;
       shownText = text;
@@ -202,7 +153,7 @@
     const enter = reduced.matches ? 1 : ease((performance.now() - changedAt) / FADE_MS);
     const size = Math.max(24, Math.min(w * 0.044, 68));
     const width = Math.max(w * 0.7, Math.min(w - 64, 340));
-    const middle = INSET + STRIP + (h - INSET - STRIP - 150) * 0.47;
+    const middle = (h - 150) * 0.47;
     ctx.font = `700 ${size}px ${FONT}`;
     ctx.textAlign = "left";
 
@@ -228,44 +179,21 @@
     ctx.globalAlpha = 1;
   }
 
-  // Song progress running along the bottom edge and round both lower corners.
+  // Song progress, a thin line along the very bottom.
   function progress(ctx, w, h, playing) {
-    const left = INSET;
-    const right = w - INSET;
-    const bottom = h - INSET;
-    const trace = () => {
-      ctx.beginPath();
-      ctx.moveTo(left, bottom - RADIUS);
-      ctx.arcTo(left, bottom, left + RADIUS, bottom, RADIUS);
-      ctx.lineTo(right - RADIUS, bottom);
-      ctx.arcTo(right, bottom, right, bottom - RADIUS, RADIUS);
-    };
-    screenPath(ctx, w, h);
-    ctx.strokeStyle = "rgba(255,255,255,0.14)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
     if (!track?.durationMs) return;
     const live = track.positionMs + (playing ? performance.now() - trackAt : 0);
-    const share = Math.min(live / track.durationMs, 1);
-    const length = right - left - RADIUS * 2 + Math.PI * RADIUS;
-    const paint = ctx.createLinearGradient(left, 0, right, 0);
+    const paint = ctx.createLinearGradient(0, 0, w, 0);
     paint.addColorStop(0, `rgb(${colors[1]})`);
     paint.addColorStop(1, `rgb(${colors[0]})`);
-    trace();
-    ctx.save();
-    ctx.setLineDash([share * length, length]);
-    ctx.strokeStyle = paint;
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.stroke();
-    ctx.restore();
+    ctx.fillStyle = paint;
+    ctx.fillRect(0, h - 3, w * Math.min(live / track.durationMs, 1), 3);
   }
 
   function cinema(ctx, w, h, time, playing) {
     const art = cover();
     if (art) prepare(art);
     background(ctx, w, h, time);
-    strip(ctx, w, time, playing);
     lyrics(ctx, w, h);
     progress(ctx, w, h, playing);
   }

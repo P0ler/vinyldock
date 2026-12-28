@@ -6,11 +6,10 @@
     ["stardust", "Kinetic Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
-    ["glass", "Night Glass"],
     ["matte", "Matte Glass"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["glass", "matte", "kinetic", "cinema", "constellation"]);
+  const SMOOTH = new Set(["matte", "kinetic", "cinema", "constellation"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};

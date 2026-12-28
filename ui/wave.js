@@ -119,11 +119,11 @@
       colors.forEach((color, layer) => {
         trace(length, 24, (u) => {
           const sway = 0.6 + 0.4 * Math.sin(u * 9 + time * (layer ? -1.3 : 0.9) + seed * 2 + layer * 3);
-          return (4 + (bass * 0.6 + at(u) * 0.4) ** 2 * depth * 1.7 * sway) * taper(u);
+          return (bass * 0.6 + at(u) * 0.4) ** 2 * depth * 1.5 * sway * taper(u);
         });
         ctx.lineTo(length, 0);
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = fade(depth * 1.3, color);
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = fade(depth, color);
         ctx.fill();
       });
     },
@@ -157,19 +157,6 @@
         ctx.lineTo(u * length, 2 + at(u) ** 2 * depth * 1.2 * beat * taper(u));
       }
       ctx.stroke();
-    },
-    // Night Glass: thin ripples, like water running over a window.
-    glass(length, depth, time, colors, seed) {
-      ctx.strokeStyle = across(length, colors);
-      for (let ring = 0; ring < 3; ring += 1) {
-        trace(length, 7, (u) => {
-          const ripple = Math.sin(u * length * (0.028 + ring * 0.009) + time * (3 + ring) + seed + ring * 2);
-          return 3 + ring * 4 + at(u) ** 2 * depth * (0.35 + ring * 0.2) * (1 + ripple) * 0.7 * taper(u);
-        });
-        ctx.globalAlpha = 0.9 - ring * 0.28;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
     },
     // Matte Glass: a quiet row of beads that lengthen with the sound.
     matte(length, depth, time, colors) {
