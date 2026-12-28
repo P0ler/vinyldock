@@ -1,5 +1,4 @@
-// Lyric stage themes: kinetic words over blurred cover art, and a rainy
-// window in a matte finish. Load before themes.js.
+// Matte Glass: lyrics over a rainy window. Load before themes.js.
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const GLIDE_MS = 480;
@@ -198,109 +197,7 @@
     ctx.globalAlpha = 1;
   }
 
-  // ---- Kinetic stage ----
-
-  const tiny = offscreen(16, 16);
-  const soft = offscreen(160, 160);
-  let coverSource = "";
-  let tint = "200,40,40";
-
-  // Shrinking the cover and enlarging it again gives a cheap, wide blur.
-  function prepareCover(art) {
-    if (art.src === coverSource) return;
-    coverSource = art.src;
-    const small = tiny.getContext("2d");
-    small.drawImage(art, 0, 0, 16, 16);
-    const big = soft.getContext("2d");
-    big.filter = "blur(6px) saturate(1.3)";
-    big.drawImage(tiny, -12, -12, 184, 184);
-    const data = small.getImageData(0, 0, 16, 16).data;
-    let best = -1;
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b] = data.subarray(i, i + 3);
-      const vivid = Math.max(r, g, b) - Math.min(r, g, b);
-      if (vivid > best) [best, tint] = [vivid, `${r},${g},${b}`];
-    }
-  }
-
-  function kinetic(ctx, w, h, time) {
-    ctx.fillStyle = "#14090b";
-    ctx.fillRect(0, 0, w, h);
-    const art = document.getElementById("art");
-    if (art && !art.hidden && art.complete && art.naturalWidth) {
-      prepareCover(art);
-      const side = Math.max(w, h) * (1.25 + 0.06 * Math.sin(time * 0.2));
-      const dx = Math.sin(time * 0.13) * w * 0.04;
-      ctx.drawImage(soft, (w - side) / 2 + dx, (h - side) / 2, side, side);
-    }
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.fillRect(0, 0, w, h);
-
-    const done = progress();
-    const centre = h * 0.45;
-    const pulse = 0.9 + 0.1 * Math.sin(time * 2.2);
-    const bloom = ctx.createRadialGradient(w / 2, centre, 0, w / 2, centre, Math.max(w, h) * 0.34 * pulse);
-    bloom.addColorStop(0, `rgba(${tint},0.55)`);
-    bloom.addColorStop(1, `rgba(${tint},0)`);
-    ctx.fillStyle = bloom;
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.fillStyle = "#fff";
-    for (let i = 0; i < 110; i += 1) {
-      const depth = unit(i, 4);
-      const y = (((unit(i, 2) * h - time * (6 + depth * 22)) % h) + h) % h;
-      ctx.globalAlpha = 0.15 + depth * 0.6 * Math.abs(Math.sin(time * 1.3 + i));
-      ctx.beginPath();
-      ctx.arc(unit(i, 1) * w + Math.sin(time * 0.4 + i) * 10, y, 0.5 + depth * 1.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    // Word by word needs animation, so reduced motion gets the whole line.
-    if (reduced.matches) bigLyrics(ctx, w, h, false);
-    else kineticWords(ctx, w, centre, done, time);
-  }
-
-  let wordKey = "";
-  let wordAt = 0;
-  function kineticWords(ctx, w, centre, done, time) {
-    const words = currentText().split(/\s+/).filter(Boolean);
-    const index = Math.min(Math.floor(done * words.length), words.length - 1);
-    const key = `${currentText()}|${index}`;
-    if (key !== wordKey) {
-      wordKey = key;
-      wordAt = performance.now();
-    }
-    const enter = ease((performance.now() - wordAt) / 260);
-    const size = Math.min(w * 0.19, 170);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#fff";
-    // Earlier words recede upwards, smaller and fainter, as if moving away.
-    for (let back = 2; back >= 1; back -= 1) {
-      const word = words[index - back];
-      if (!word) continue;
-      const depth = back - 1 + enter;
-      ctx.globalAlpha = 0.55 - depth * 0.2;
-      ctx.font = `800 ${size * (0.42 - depth * 0.09)}px ${FONT}`;
-      const x = w / 2 + (back % 2 ? 1 : -1) * size * 0.45 * enter;
-      ctx.fillText(word, x, centre - size * (0.25 + depth * 0.5), w - 40);
-    }
-    // The current word lands from slightly closer to the viewer.
-    ctx.save();
-    ctx.globalAlpha = enter;
-    ctx.translate(w / 2, centre + size * 0.45);
-    const zoom = 1 + (1 - enter) * 0.45 + Math.sin(time * 1.6) * 0.008;
-    ctx.scale(zoom, zoom);
-    ctx.font = `800 ${size}px ${FONT}`;
-    ctx.shadowColor = "rgba(255,255,255,0.55)";
-    for (const blur of [40, 14]) {
-      ctx.shadowBlur = blur;
-      ctx.fillText(words[index] ?? "", 0, 0, w - 36);
-    }
-    ctx.restore();
-  }
-
   window.VinylScenes = Object.assign(window.VinylScenes || {}, {
-    kinetic,
     matte: rainyWindow,
   });
 

@@ -1,0 +1,280 @@
+// Kinetic Stage: one huge word at a time over the cover art, in a few different
+// looks, in the manner of a "party mode" lyric video. Load before themes.js.
+(() => {
+  const BLOCK = '"Segoe UI Black", "Arial Black", sans-serif';
+  const ROUND = '"Arial Rounded MT Bold", "Segoe UI Variable Display", "Segoe UI", sans-serif';
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let line = null; // { text, words, startMs, endMs, positionMs, playing }
+  let receivedAt = 0;
+
+  window.addEventListener("vinyldock:line", ({ detail }) => {
+    line = detail?.text ? detail : null;
+    receivedAt = performance.now();
+  });
+
+  const noise = (n) => {
+    const x = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const clamp = (t) => Math.min(Math.max(t, 0), 1);
+  const ease = (t) => 1 - (1 - clamp(t)) ** 3;
+  // Overshoots a little and settles, for words that pop in.
+  const pop = (t) => 1 + 2.7 * (clamp(t) - 1) ** 3 + 1.7 * (clamp(t) - 1) ** 2;
+
+  const words = () =>
+    line?.words?.length
+      ? line.words.map((word) => word.text.trim()).filter(Boolean)
+      : (line?.text ?? "").split(/\s+/).filter(Boolean);
+
+  // Which word is being sung. Without word timings it follows the letters.
+  function current(list) {
+    const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
+    const exact = window.VinylSung?.(line, elapsed);
+    if (exact) return Math.min(exact.index, list.length - 1);
+    const sizes = list.map((word) => word.length + 1.5);
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    const span = Math.max(Math.min(line.endMs - line.startMs, total * 115), 1);
+    let at = (elapsed / span) * total;
+    const found = sizes.findIndex((size) => (at -= size) < 0);
+    return found < 0 ? list.length - 1 : found;
+  }
+
+  // ---- Colours, taken from the cover through wave.js ----
+
+  const hues = () =>
+    (window.VinylAccent ?? []).map((color) => Number(/hsl\((\d+)/.exec(color)?.[1] ?? NaN)).filter(Number.isFinite);
+  const extrude = () => `hsl(${hues()[0] ?? 22} 88% 52%)`;
+  const cardColor = (n) => {
+    const [first = 18, second = 150] = hues();
+    return noise(n) < 0.6 ? `hsl(${first} 68% 31%)` : `hsl(${second} 45% 40%)`;
+  };
+
+  // ---- Backdrop ----
+
+  function backdrop(ctx, w, h, time, kick) {
+    ctx.fillStyle = "#0b0807";
+    ctx.fillRect(0, 0, w, h);
+    const art = document.getElementById("art");
+    if (art && !art.hidden && art.complete && art.naturalWidth) {
+      const zoom = 1.03 + 0.02 * Math.sin(time * 0.3) + kick * 0.018;
+      const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
+      const dw = art.naturalWidth * scale;
+      const dh = art.naturalHeight * scale;
+      ctx.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    }
+    const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.68);
+    shade.addColorStop(0, "rgba(0,0,0,0.22)");
+    shade.addColorStop(1, "rgba(0,0,0,0.72)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+    // Short bright flecks drifting across.
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 46; i += 1) {
+      const x = ((((noise(i) * w + time * (noise(i + 9) - 0.5) * 60) % w) + w) % w);
+      const y = ((((noise(i + 3) * h - time * (8 + noise(i + 5) * 26)) % h) + h) % h);
+      const length = 3 + noise(i + 7) * 9;
+      ctx.globalAlpha = 0.12 + 0.4 * Math.abs(Math.sin(time * 1.4 + i));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length * 0.7, y - length * 0.5);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- The looks ----
+
+  // Sets the font so `text` is as large as fits, and returns that size.
+  function fit(ctx, text, font, weight, maxWidth, maxSize) {
+    ctx.font = `${weight} 100px ${font}`;
+    const size = Math.min(maxSize, (100 * maxWidth) / Math.max(ctx.measureText(text).width, 1));
+    ctx.font = `${weight} ${size}px ${font}`;
+    return size;
+  }
+
+  // Heavy capitals with a coloured side, as if cut from a thick slab.
+  function slab(ctx, text, size) {
+    ctx.fillStyle = extrude();
+    for (let i = Math.ceil(size * 0.07); i > 0; i -= 1) ctx.fillText(text, -i * 0.8, i);
+    ctx.fillStyle = "#f6f4f1";
+    ctx.fillText(text, 0, 0);
+  }
+
+  // A rough paper card with a pale edge behind the word.
+  function card(ctx, width, height, color, n) {
+    const corners = [[-1, -1], [-0.2, -1.04], [1, -1], [0.93, -0.1], [1, 1], [0.1, 1.05], [-1, 1], [-0.92, 0.05]];
+    ctx.beginPath();
+    corners.forEach(([x, y], i) => {
+      const px = (x * width) / 2 + (noise(n + i) - 0.5) * height * 0.22;
+      const py = (y * height) / 2 + (noise(n + i + 40) - 0.5) * height * 0.16;
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    });
+    ctx.closePath();
+    ctx.shadowColor = "#000a";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = "rgba(255,240,225,0.75)";
+    ctx.lineWidth = Math.max(2, height * 0.016);
+    ctx.stroke();
+  }
+
+  function tag(ctx, text, x, y, size, n) {
+    if (!text) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((noise(n) - 0.5) * 0.22);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${size}px ${BLOCK}`;
+    const width = ctx.measureText(text.toUpperCase()).width + size * 0.9;
+    card(ctx, width, size * 1.5, cardColor(n + 2), n + 5);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text.toUpperCase(), 0, size * 0.06);
+    ctx.restore();
+  }
+
+  // Draws the word at the origin and returns the half width and height it takes.
+  const LOOKS = {
+    block(ctx, { word, w, h, seed }) {
+      const text = word.toUpperCase();
+      const size = fit(ctx, text, BLOCK, 900, w * 0.68, h * 0.34);
+      ctx.rotate((noise(seed) - 0.5) * 0.09);
+      slab(ctx, text, size);
+      return [ctx.measureText(text).width / 2, size * 0.45];
+    },
+    card(ctx, { word, w, h, seed }) {
+      const text = word.toUpperCase();
+      const size = fit(ctx, text, BLOCK, 900, w * 0.56, h * 0.27);
+      const width = Math.max(ctx.measureText(text).width + size * 0.6, size * 1.7);
+      ctx.rotate((noise(seed) - 0.5) * 0.12);
+      card(ctx, width, size * 1.35, cardColor(seed), seed);
+      ctx.fillStyle = "#f8f5f0";
+      ctx.fillText(text, 0, size * 0.04);
+      return [width / 2, size * 0.68];
+    },
+    // Lower case and glowing, the word before above it and the next one below.
+    soft(ctx, { word, before, after, w, h }) {
+      const size = fit(ctx, word, ROUND, 800, w * 0.55, h * 0.22);
+      ctx.shadowColor = "rgba(255,255,255,0.55)";
+      ctx.shadowBlur = size * 0.16;
+      ctx.fillStyle = "#fff";
+      ctx.fillText(word, 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.font = `800 ${size * 0.55}px ${ROUND}`;
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      if (before) ctx.fillText(before, size * 0.12, -size * 0.72);
+      if (after) {
+        ctx.font = `800 ${size * 0.95}px ${ROUND}`;
+        ctx.filter = `blur(${size * 0.035}px)`;
+        ctx.fillStyle = "rgba(255,255,255,0.38)";
+        ctx.fillText(after, size * 0.3, size * 0.82);
+        ctx.filter = "none";
+      }
+      return [ctx.measureText(word).width / 2, size * 0.5];
+    },
+    // The word broken in two around an upright label spelling the words before.
+    split(ctx, { word, before, w, h, seed }) {
+      const letters = [...word.toUpperCase()];
+      const half = Math.ceil(letters.length / 2);
+      const left = letters.slice(0, half).join("");
+      const right = letters.slice(half).join("");
+      const size = fit(ctx, letters.join(""), BLOCK, 900, w * 0.58, h * 0.3);
+      const stack = [...(before || "♪").toUpperCase().replace(/\s+/g, "")].slice(0, 7);
+      const gap = size * 0.34;
+      const widths = [left, right].map((part) => ctx.measureText(part).width);
+      [[left, -gap / 2 - widths[0] / 2], [right, gap / 2 + widths[1] / 2]].forEach(([part, x]) => {
+        ctx.save();
+        ctx.translate(x, 0);
+        slab(ctx, part, size);
+        ctx.restore();
+      });
+      const letter = Math.min(gap * 0.62, (size * 1.25) / stack.length);
+      ctx.rotate((noise(seed) - 0.5) * 0.06);
+      ctx.shadowColor = "#000a";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#f6f4f1";
+      ctx.fillRect(-gap * 0.42, -(letter * stack.length) / 2 - letter * 0.35, gap * 0.84, letter * (stack.length + 0.7));
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#14100e";
+      ctx.font = `900 ${letter * 0.82}px ${BLOCK}`;
+      stack.forEach((char, i) => ctx.fillText(char, 0, (i - (stack.length - 1) / 2) * letter));
+      return [gap / 2 + Math.max(...widths), size * 0.55];
+    },
+  };
+
+  // A whole line keeps to the soft look, or mixes the loud ones word by word.
+  function look(list, index, seed) {
+    if (Math.floor(noise(seed) * 3) === 0) return "soft";
+    const roll = noise(seed + index * 7 + 1);
+    if (index > 0 && [...list[index]].length >= 4 && roll < 0.14) return "split";
+    return roll < 0.45 ? "card" : "block";
+  }
+
+  let key = "";
+  let shownAt = 0;
+  let leaving = null; // { text, at }
+  let shown = "";
+
+  function kinetic(ctx, w, h, time) {
+    const list = line ? words() : [];
+    const index = list.length ? (reduced.matches ? list.length - 1 : current(list)) : -1;
+    const next = list.length ? `${line.startMs}|${index}` : "";
+    const now = performance.now();
+    if (next !== key) {
+      if (shown) leaving = { text: shown, at: now };
+      key = next;
+      shownAt = now;
+      shown = list[index] ?? "";
+    }
+    const age = now - shownAt;
+    backdrop(ctx, w, h, time, list.length && !reduced.matches ? 1 - ease(age / 260) : 0);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const cy = h * 0.45;
+
+    // The last word drifts up and away, large and faint.
+    if (leaving && !reduced.matches) {
+      const t = (now - leaving.at) / 520;
+      if (t < 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.34 * (1 - t);
+        ctx.translate(w / 2, cy - h * (0.16 + 0.2 * ease(t)));
+        fit(ctx, leaving.text.toUpperCase(), BLOCK, 900, w * 0.5, h * 0.2);
+        ctx.fillStyle = "#e8d9cf";
+        ctx.fillText(leaving.text.toUpperCase(), 0, 0);
+        ctx.restore();
+      }
+    }
+    if (index < 0) return; // No lyrics: just the cover.
+
+    const seed = Math.round(line.startMs / 10);
+    const style = look(list, index, seed);
+    const enter = reduced.matches ? 1 : age / 190;
+    ctx.save();
+    ctx.translate(w / 2, cy);
+    const zoom = (0.62 + 0.38 * pop(enter)) * (1 + Math.min(age, 2000) * 0.000018);
+    ctx.scale(zoom * (style === "soft" ? 1 : 0.92), zoom);
+    ctx.globalAlpha = ease(enter * 1.6);
+    if (enter < 0.6) ctx.filter = `blur(${(0.6 - enter) * 14}px)`;
+    const [halfWidth, halfHeight] = LOOKS[style](ctx, {
+      word: list[index], before: list[index - 1], after: list[index + 1], w, h, seed: seed + index,
+    });
+    ctx.restore();
+
+    // In the loud looks the words just sung sit in a small card above.
+    if (style === "block" || style === "card") {
+      const before = list.slice(Math.max(index - 2, 0), index).join(" ");
+      const size = Math.max(14, Math.min(w * 0.022, 30));
+      const x = w / 2 - (noise(seed + index) - 0.2) * halfWidth * 0.7;
+      tag(ctx, before.length > 14 ? list[index - 1] : before, x, cy - halfHeight - size * 1.5, size, seed + index);
+    }
+  }
+
+  window.VinylScenes = Object.assign(window.VinylScenes || {}, { kinetic });
+})();

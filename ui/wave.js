@@ -143,20 +143,25 @@
         ctx.fill();
       }
     },
-    // Kinetic Stage: equaliser bars with rounded ends.
-    kinetic(length, depth, time, colors) {
-      const count = Math.max(12, Math.round(length / 16));
-      ctx.strokeStyle = across(length, colors);
-      ctx.lineWidth = 6;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      for (let i = 0; i < count; i += 1) {
-        const u = (i + 0.5) / count;
-        const beat = 0.7 + 0.3 * Math.sin(i * 2.4 + time * 9);
-        ctx.moveTo(u * length, 0);
-        ctx.lineTo(u * length, 2 + at(u) ** 2 * depth * 1.2 * beat * taper(u));
+    // Kinetic Stage: a soft rainbow-pastel glow, like a lit screen edge.
+    kinetic(length, depth, time, colors, seed) {
+      const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
+      const along = ctx.createLinearGradient(0, 0, length, 0);
+      const hues = [205, 265, 320, 350, 190];
+      for (let i = 0; i <= 4; i += 1) {
+        const hue = hues[(i + seed + Math.floor(time * 0.6)) % 5];
+        along.addColorStop(i / 4, `hsl(${hue} 100% 74%)`);
       }
-      ctx.stroke();
+      const thick = 5 + bass ** 2 * depth * 0.45;
+      ctx.strokeStyle = along;
+      for (const [width, alpha] of [[thick * 3.2, 0.09], [thick * 1.9, 0.2], [thick, 0.45], [3, 0.95]]) {
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(0, 1);
+        ctx.lineTo(length, 1);
+        ctx.stroke();
+      }
     },
     // Matte Glass: a quiet row of beads that lengthen with the sound.
     matte(length, depth, time, colors) {
