@@ -25,13 +25,25 @@ Built with Rust and Tauri.
 > [!IMPORTANT]
 > **Work in progress.** vinyldock is unofficial: it is not connected to Google, YouTube or Spotify. The way it gets music is against YouTube's terms of service and can stop working.
 
+## Download
+
+| Your computer | File in the [latest release](https://github.com/P0ler/vinyldock/releases/latest) | First run |
+|---|---|---|
+| Windows 10 or 11 | `vinyldock.exe` | Choose **More info**, then **Run anyway** |
+| Linux x86_64 | `.deb` or `.AppImage` | See [Linux](#linux) |
+| Mac, Apple Silicon | `.dmg` ending in `aarch64` | Blocked until allowed: see [macOS](#macos) |
+| Mac, Intel | `.dmg` ending in `x64` | Blocked until allowed: see [macOS](#macos) |
+
+Windows is the main version. The Linux and macOS builds have fewer features and nobody has tried them on a real computer yet.
+
 ## Contents
 
+- [Download](#download)
 - [Features](#features)
-- [Linux](#linux)
-- [macOS](#macos)
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
+- [Linux](#linux)
+- [macOS](#macos)
 - [Spotify playlists](#spotify-playlists)
 - [Google sign-in setup](#google-sign-in-setup)
 - [Shortcuts](#shortcuts)
@@ -59,61 +71,6 @@ Built with Rust and Tauri.
 | **Effects on other apps** | Effects through a virtual audio cable that you install yourself. | Built, never run on a real audio stream |
 | **Installer** | NSIS setup program. | Configured, never built |
 | **Headphone presets, translated lyrics** | | Planned, not written |
-
-## Linux
-
-vinyldock also builds for Linux (x86_64), as a `.deb` package and an AppImage. **The Linux build has not been tried by a person on a real Linux desktop.** The features above are described for Windows.
-
-Download the `.deb` or the `.AppImage` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest). The [`linux.yml` workflow](.github/workflows/linux.yml) builds both with GitHub Actions and attaches them when a release is published.
-
-What differs on Linux:
-
-| Area | On Linux |
-|---|---|
-| Other music apps | Their playback is not read or controlled (on Windows this uses Windows media controls) |
-| Live wallpaper | Not available |
-| Window-edge wave | Follows only vinyldock's own player |
-| Effects on other apps | Not available; Windows only |
-| Saved sign-ins | Kept in a file only your user can read, **not encrypted** (Windows encrypts them with DPAPI) |
-| Google sign-in | No client is built in; the app asks for a [client file](#google-sign-in-setup) |
-
-To build from source on Ubuntu, install [Rust](https://rustup.rs) and these packages:
-
-```bash
-sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev
-git clone https://github.com/P0ler/vinyldock.git
-cd vinyldock/src-tauri
-CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
-```
-
-## macOS
-
-vinyldock also builds for macOS, as a `.dmg` for Apple Silicon and another for Intel. **The macOS build has not been tried by a person on a real Mac.** The features above are described for Windows.
-
-Download the `.dmg` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest): the one ending in `aarch64` for Apple Silicon, or `x64` for Intel. The [`macos.yml` workflow](.github/workflows/macos.yml) builds both with GitHub Actions and attaches them when a release is published.
-
-The app is signed only ad hoc and is not notarised, so macOS will block it. To allow it, try to open it once, then go to **System Settings > Privacy & Security** and choose to open it anyway.
-
-What differs on macOS:
-
-| Area | On macOS |
-|---|---|
-| Other music apps | Their playback is not read or controlled |
-| Live wallpaper | Not available |
-| Window-edge wave | Follows only vinyldock's own player |
-| Effects on other apps | Not available; Windows only |
-| Saved sign-ins | Kept in a file only your user can read, **not encrypted** |
-| Google sign-in | No client is built in; the app asks for a [client file](#google-sign-in-setup) |
-| Floating lyric pill | May not be transparent |
-
-To build from source, install the Xcode command line tools and [Rust](https://rustup.rs):
-
-```bash
-xcode-select --install
-git clone https://github.com/P0ler/vinyldock.git
-cd vinyldock/src-tauri
-CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
-```
 
 ## Screenshots
 
@@ -171,6 +128,61 @@ cd vinyldock
 ```
 
 Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
+
+## Linux
+
+vinyldock also builds for Linux (x86_64), as a `.deb` package and an AppImage. **The Linux build has not been tried by a person on a real Linux desktop.** The features above are described for Windows.
+
+Download the `.deb` or the `.AppImage` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest). The [`linux.yml` workflow](.github/workflows/linux.yml) builds both with GitHub Actions and attaches them when a release is published.
+
+What differs on Linux:
+
+| Area | On Linux |
+|---|---|
+| Other music apps | Their playback is not read or controlled (on Windows this uses Windows media controls) |
+| Live wallpaper | Not available |
+| Window-edge wave | Follows only vinyldock's own player |
+| Effects on other apps | Not available; Windows only |
+| Saved sign-ins | Kept in a file only your user can read, **not encrypted** (Windows encrypts them with DPAPI) |
+| Google sign-in | No client is built in; the app asks for a [client file](#google-sign-in-setup) |
+
+To build from source on Ubuntu, install [Rust](https://rustup.rs) and these packages:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev
+git clone https://github.com/P0ler/vinyldock.git
+cd vinyldock/src-tauri
+CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
+```
+
+## macOS
+
+vinyldock also builds for macOS, as a `.dmg` for Apple Silicon and another for Intel. **The macOS build has not been tried by a person on a real Mac.** The features above are described for Windows.
+
+Download the `.dmg` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest): the one ending in `aarch64` for Apple Silicon, or `x64` for Intel. The [`macos.yml` workflow](.github/workflows/macos.yml) builds both with GitHub Actions and attaches them when a release is published.
+
+The app is signed only ad hoc and is not notarised, so macOS will block it. To allow it, try to open it once, then go to **System Settings > Privacy & Security** and choose to open it anyway.
+
+What differs on macOS:
+
+| Area | On macOS |
+|---|---|
+| Other music apps | Their playback is not read or controlled |
+| Live wallpaper | Not available |
+| Window-edge wave | Follows only vinyldock's own player |
+| Effects on other apps | Not available; Windows only |
+| Saved sign-ins | Kept in a file only your user can read, **not encrypted** |
+| Google sign-in | No client is built in; the app asks for a [client file](#google-sign-in-setup) |
+| Floating lyric pill | May not be transparent |
+
+To build from source, install the Xcode command line tools and [Rust](https://rustup.rs):
+
+```bash
+xcode-select --install
+git clone https://github.com/P0ler/vinyldock.git
+cd vinyldock/src-tauri
+CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
+```
 
 ## Spotify playlists
 
