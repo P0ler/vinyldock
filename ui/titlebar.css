@@ -1,0 +1,37 @@
+/* The app's own window controls (titlebar.js). Load last. */
+
+#tb-drag {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 28px;
+  z-index: 19;
+}
+
+#tb-buttons {
+  position: fixed;
+  top: 8px;
+  right: 10px;
+  z-index: 23;
+  display: flex;
+  gap: 2px;
+  transition: opacity 0.4s;
+}
+
+body #tb-buttons button {
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: #0006;
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+body #tb-buttons button:hover { background: #ffffff2e; }
+body #tb-buttons #tb-close:hover { background: #d9363e; }
+
+/* Move the Themes button and its panel clear of the window buttons. */
+body[data-theme] #vd-open { right: 128px; top: 8px; }
+
+body.sd-idle #tb-buttons:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }

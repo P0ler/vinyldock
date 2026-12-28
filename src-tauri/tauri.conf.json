@@ -12,6 +12,7 @@
       {
         "label": "main",
         "title": "vinyldock",
+        "decorations": false,
         "width": 420,
         "height": 720,
         "minWidth": 340,
