@@ -4,6 +4,23 @@ vinyldock is a Tauri 2 app: a web front end in `ui/` (plain JavaScript and CSS) 
 
 There are two windows: the main window and the floating lyric pill.
 
+The diagrams below show the Windows build.
+
+## Linux build
+
+`.github/workflows/linux.yml` builds a `.deb` and an AppImage for x86_64 with GitHub Actions and uploads them as a workflow artifact; they are not yet in a release. Nobody has tried them on a real Linux desktop.
+
+| Part | On Linux |
+|---|---|
+| `media.rs` | `media_none.rs` stands in for `media_windows.rs`: other apps are not read or controlled |
+| `wallpaper.rs` | Replaced by `wallpaper_none.rs`: no live wallpaper |
+| `wave.rs` | Replaced by `wave_player.rs`: levels from vinyldock's own player only |
+| `system_audio/` | Effects on other apps are Windows only |
+| Sign-in tokens | In a file only the user can read, not encrypted |
+| Google client | Not built in; the app asks for a client file |
+
+Building on Ubuntu needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev`.
+
 ## Modules
 
 ```mermaid
@@ -135,8 +152,8 @@ The audio callbacks do not allocate or wait for a lock. Effects on other apps ha
 |---|---|---|
 | Liked Songs, playlists, settings | The web view's local storage | None |
 | Video backdrop | The web view's IndexedDB | None |
-| Google sign-in and chosen client file | The app's config folder | The sign-in token is encrypted with Windows data protection |
-| Spotify sign-in and matched songs | `spotify` in the app's data folder | The sign-in is encrypted; matches are plain JSON |
+| Google sign-in and chosen client file | The app's config folder | The sign-in token is encrypted with Windows data protection; on Linux it is not encrypted, only readable by the user alone |
+| Spotify sign-in and matched songs | `spotify` in the app's data folder | The sign-in is encrypted on Windows, and on Linux not encrypted, only readable by the user alone; matches are plain JSON |
 | Current song's audio | `youtube` in the app's cache folder | None |
 
 ## Release build
