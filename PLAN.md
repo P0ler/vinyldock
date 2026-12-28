@@ -1,0 +1,30 @@
+# Plan
+
+The goal is feature parity with the Repi Mac app, on Windows.
+
+## Stages
+
+- [ ] **1. Core:** app window, tray icon, current song, play/pause/skip (Windows media controls)
+- [ ] **2. Lyrics:** synced lyrics from LRCLIB, floating pill, lyric share cards (1080×1350)
+- [ ] **3. Visuals:** theme styles, edge lights, one-click vibe presets
+- [ ] **4. Desktop:** live wallpaper, global keyboard shortcuts
+- [ ] **5. Local audio:** FLAC/MP3 player, 10-band EQ, headphone presets (AutoEq), spatial modes, slowed/sped up, karaoke, mastering, limiter, FFT display, ambient mixer
+- [ ] **6. All apps' audio:** the same effects through a virtual audio cable, with per-device profiles
+- [ ] **7. Extras:** video backdrops, romanized and translated lyrics, playlists, installer
+
+Stages 1 and 2 come first so there is something to run early.
+
+## Known limits
+
+| Feature | Limit on Windows | Approach |
+|---|---|---|
+| AirPods head tracking | No supported way known | Left out |
+| Effects on other apps | Needs a virtual audio driver | User installs it; calls output straight to headphones |
+| Notch | Most PCs have none | Floating pill at the top of the screen |
+| Word-by-word lyrics | Free sources mostly time whole lines | Estimate word timing |
+| Playlists | May need a sign-in per service | Decide in stage 7 |
+| Live wallpaper | Relies on undocumented desktop window behaviour | Test on each Windows version |
+
+## Not planned
+
+Payments and license keys.
