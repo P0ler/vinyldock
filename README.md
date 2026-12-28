@@ -22,6 +22,12 @@ Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%
 
 See [PLAN.md](PLAN.md) for the stages and the limits.
 
+## Shortcuts
+
+Ctrl+Alt+Shift with V (show or hide), Space (play/pause), Left/Right (previous/next), L (lyric pill) or T (next theme). In the window: Space, Left/Right, F (fullscreen).
+
+Live wallpaper is switched from the tray menu. It is new and not yet tested on a real desktop.
+
 ## Requirements for development
 
 - Windows 10 or 11

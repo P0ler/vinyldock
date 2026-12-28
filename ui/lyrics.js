@@ -46,7 +46,13 @@
   section.append(header, panel);
   document.querySelector("main").append(section);
 
+  // Themes that look ahead need every timed line, not only the current one.
+  function shareTimeline(timed) {
+    window.dispatchEvent(new CustomEvent("vinyldock:lyrics", { detail: timed && { lines: timed } }));
+  }
+
   function showMessage(state, message) {
+    shareTimeline(null);
     lines = [];
     synced = false;
     current = -1;
@@ -74,6 +80,7 @@
       node: element("p", "lyrics-line", line.text.trim() || (synced ? "♪" : " ")),
     }));
     panel.replaceChildren(...lines.map((line) => line.node));
+    shareTimeline(synced ? lines.map(({ timeMs, text }) => ({ timeMs, text })) : null);
     panel.scrollTop = 0;
     scrolledAt = -Infinity;
     tick();
