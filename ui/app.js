@@ -182,13 +182,21 @@
   let libraryKind = ""; // "" shows everything.
   const chips = element("div", { className: "va-chips" });
   const sideList = element("ul", { className: "va-side-list" });
+  // A playlist added from its link.
+  const linkInput = element("input", { className: "va-link", type: "text", placeholder: "Paste a playlist link, then Enter", hidden: true, spellcheck: false });
+  linkInput.setAttribute("aria-label", "Playlist link");
+  const linkBox = linkInput;
+  const accountButton = button("va-chip va-account", "", () => accountClicked());
+  let account = []; // The signed-in account's playlists, not stored here.
+  let signedIn = false;
+
   const sidebar = element("aside", { className: "va-side" },
     element("div", { className: "va-pane va-side-nav" }, ...navs),
     element("div", { className: "va-pane va-side-library" },
       element("div", { className: "va-side-head" },
         icon("library"), element("h2", { textContent: "Your Library" }),
-        button("va-round", "Create playlist", () => createPlaylist(), icon("plus"))),
-      chips, sideList));
+        button("va-round", "Add a playlist", (event) => addMenu(event), icon("plus"))),
+      chips, linkBox, sideList, accountButton));
 
   const backButton = button("va-history", "Go back", () => back(), icon("back"));
   const forwardButton = button("va-history", "Go forward", () => forward(), icon("forward"));
@@ -438,6 +446,14 @@
         detail: card.kind === "artist" || !card.subtitle ? KINDS[card.kind] : `${KINDS[card.kind]} • ${card.subtitle}`,
         art: cover(card.cover, "♪", card.kind === "artist" ? "va-circle" : ""), open: () => openCard(card) });
     }
+    if (!libraryKind || libraryKind === "playlist") {
+      for (const card of account) {
+        if (library.saved.some((it) => it.id === card.id)) continue;
+        entries.push({ id: card.id, name: card.title, detail: card.subtitle || "Playlist",
+          art: cover(card.cover), open: () => openCard(card) });
+      }
+    }
+    accountButton.textContent = signedIn ? "Sign out of YouTube Music" : "Sign in for your playlists";
     sideList.replaceChildren(...entries.map(sideEntry));
     if (!entries.length) {
       sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
@@ -464,6 +480,97 @@
       item.classList.toggle("va-playing", item.dataset.id === queueContext);
     }
   }
+
+  // ---- Your account and links ----
+
+  function addMenu(event) {
+    const box = event.currentTarget.getBoundingClientRect();
+    showMenu(box.left, box.bottom + 4, [
+      { label: "New playlist", run: () => createPlaylist() },
+      { label: "Add from a link", run: () => {
+        linkInput.hidden = false;
+        linkInput.focus();
+      } },
+    ]);
+  }
+
+  async function addLink(text) {
+    const listId = /[?&]list=([\w-]+)/.exec(text)?.[1];
+    if (!listId) return say("That is not a playlist link.");
+    const id = listId.startsWith("VL") ? listId : `VL${listId}`;
+    say("Adding the playlist…");
+    try {
+      const found = await tracks(id);
+      if (!list(found?.songs).length) return say("No songs found. Is the playlist private?");
+      const card = { id, kind: "playlist", title: found.title || "Playlist", subtitle: "YouTube Music", cover: found.cover };
+      if (!isSaved(id)) toggleSaved(card);
+      linkInput.value = "";
+      linkInput.hidden = true;
+      openCard(card);
+    } catch (error) {
+      console.warn("adding a playlist failed:", error);
+      say(reason(error, "That playlist could not be added."));
+    }
+  }
+
+  linkInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) addLink(linkInput.value);
+    else if (event.key === "Escape") linkInput.hidden = true;
+  });
+
+  async function loadAccount() {
+    try {
+      signedIn = await invoke("account_status");
+      account = signedIn ? list(await invoke("account_playlists")) : [];
+    } catch (error) {
+      console.warn("account failed:", error);
+      say(reason(error, "Your playlists could not be loaded."));
+    }
+    renderSidebar();
+  }
+
+  // Offered once when the app opens, until signed in or skipped.
+  const SKIP_KEY = "vinyldock:signin-skipped";
+  let welcome = null;
+
+  function closeWelcome() {
+    welcome?.remove();
+    welcome = null;
+  }
+
+  function offerSignIn() {
+    if (signedIn || welcome || localStorage.getItem(SKIP_KEY)) return;
+    const signIn = button("va-chip va-welcome-go", "", () => accountClicked());
+    signIn.textContent = "Sign in to YouTube Music";
+    const skip = button("va-welcome-skip", "", () => {
+      localStorage.setItem(SKIP_KEY, "1");
+      closeWelcome();
+    });
+    skip.textContent = "Skip for now";
+    welcome = element("div", { className: "va-welcome" },
+      element("div", { className: "va-welcome-card" },
+        element("h2", { textContent: "Sign in for your playlists" }),
+        element("p", { textContent: "You type your password on Google's own page. You can also skip and just search." }),
+        signIn, skip));
+    root.append(welcome);
+  }
+
+  async function accountClicked() {
+    try {
+      await invoke(signedIn ? "account_sign_out" : "account_sign_in");
+    } catch (error) {
+      console.warn("sign-in failed:", error);
+      say(reason(error, "That did not work."));
+    }
+  }
+
+  window.__TAURI__.event.listen("account-changed", async () => {
+    cache.clear();
+    closeWelcome();
+    await loadAccount();
+    render();
+    if (signedIn) say(`Signed in. ${account.length} playlists.`);
+  });
 
   // ---- The row menu ----
 
@@ -1004,4 +1111,5 @@
 
   renderSidebar();
   route();
+  loadAccount().then(offerSignIn);
 })();

@@ -281,3 +281,16 @@
 #app ::-webkit-scrollbar-thumb { border: solid transparent; border-width: 0 2px; background: #ffffff4d padding-box; }
 #app ::-webkit-scrollbar-thumb:hover { background-color: #ffffff80; }
 #app .va-shelf::-webkit-scrollbar { display: none; }
+
+#app .va-link { flex: none; margin: 0 12px 8px; padding: 8px 10px; border: 1px solid #333; border-radius: 4px; background: #1f1f1f; color: #fff; font: inherit; font-size: 13px; user-select: text; }
+#app .va-link[hidden] { display: none; }
+#app .va-account { flex: none; margin: 8px 12px 12px; }
+
+#app .va-welcome { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #000000d9; }
+#app .va-welcome-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(420px, 90%); padding: 32px; border-radius: 12px; background: #181818; text-align: center; }
+#app .va-welcome-card h2 { color: #fff; font-size: 22px; }
+#app .va-welcome-card p { color: #b3b3b3; }
+#app .va-welcome-go { height: 44px; padding: 0 24px; border-radius: 22px; background: #fff; color: #000; font-weight: 700; }
+#app .va-welcome-go:hover { background: #e6e6e6; }
+#app .va-welcome-skip { color: #b3b3b3; }
+#app .va-welcome-skip:hover { color: #fff; }

@@ -2,6 +2,7 @@
 //! into a cache folder, which the local player then plays with its effects. No
 //! account or other program is used, and only the current song is kept on disk.
 
+pub mod account;
 pub mod api;
 
 use crate::media::{Action, Track};

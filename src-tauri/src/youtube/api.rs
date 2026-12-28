@@ -3,8 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::AppHandle;
 
 const MUSIC: &str = "https://music.youtube.com";
 const WEB_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -78,6 +80,20 @@ fn visitor() -> String {
     VISITOR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// The signed-in account's cookies and the secret its requests are signed with.
+static ACCOUNT: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+pub fn set_account(account: Option<(String, String)>) {
+    *ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()) = account;
+}
+
+/// The proof Google's web pages send along with their cookies.
+fn proof(secret: &str, time: u64) -> String {
+    let hash = Sha1::digest(format!("{time} {secret} {MUSIC}"));
+    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("SAPISIDHASH {time}_{hex}")
+}
+
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
@@ -95,13 +111,24 @@ fn post(path: &str, client: Value, agent_name: &str, mut body: Value) -> Result<
     let version = client["clientVersion"].as_str().unwrap_or_default().to_string();
     body["context"] = json!({ "client": client });
     let failed = |e: ureq::Error| format!("YouTube Music did not answer: {e}");
-    let answer: Value = agent()
+    let mut request = agent()
         .post(format!("{MUSIC}/youtubei/v1/{path}?prettyPrint=false"))
         .header("User-Agent", agent_name)
         .header("Origin", MUSIC)
         .header("X-Youtube-Client-Name", number)
         .header("X-Youtube-Client-Version", &version)
-        .header("X-Goog-Visitor-Id", &visitor)
+        .header("X-Goog-Visitor-Id", &visitor);
+    // The player is always asked as a stranger, which needs no more proof.
+    let account = ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some((cookies, secret)) = account.filter(|_| number == "67") {
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        request = request
+            .header("Cookie", &cookies)
+            .header("Authorization", &proof(&secret, time))
+            .header("X-Origin", MUSIC)
+            .header("X-Goog-AuthUser", "0");
+    }
+    let answer: Value = request
         .send_json(&body)
         .map_err(failed)?
         .body_mut()
@@ -289,7 +316,8 @@ pub fn yt_search(query: String) -> Result<Results, String> {
 }
 
 #[tauri::command(async)]
-pub fn yt_home() -> Result<Vec<Shelf>, String> {
+pub fn yt_home(app: AppHandle) -> Result<Vec<Shelf>, String> {
+    super::account::refresh(&app);
     let answer = web("browse", json!({ "browseId": "FEmusic_home" }))?;
     let shelves = all(&answer, "musicCarouselShelfRenderer");
     Ok(shelves.into_iter().filter_map(shelf).collect())
@@ -310,7 +338,8 @@ fn shelf(shelf: &Value) -> Option<Shelf> {
 
 /// The songs of an album, playlist or artist.
 #[tauri::command(async)]
-pub fn yt_tracks(id: String) -> Result<Page, String> {
+pub fn yt_tracks(app: AppHandle, id: String) -> Result<Page, String> {
+    super::account::refresh(&app);
     let answer = web("browse", json!({ "browseId": id }))?;
     let header = ["musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer"]
         .iter()
@@ -323,6 +352,9 @@ pub fn yt_tracks(id: String) -> Result<Page, String> {
         cover: picture(header),
         songs: rows(&answer).into_iter().filter_map(row_song).collect(),
     };
+    for more in following(&answer) {
+        page.songs.extend(rows(&more).into_iter().filter_map(row_song));
+    }
     // An album's rows leave out what its heading already says.
     let by = &header["straplineTextOne"];
     let artist_id = first(by, "browseId").and_then(Value::as_str).unwrap_or_default();
@@ -340,6 +372,42 @@ pub fn yt_tracks(id: String) -> Result<Page, String> {
         }
     }
     Ok(page)
+}
+
+/// Where a long list carries on, if it does.
+fn continuation(answer: &Value) -> Option<String> {
+    first(answer, "continuationCommand")
+        .and_then(|command| command["token"].as_str())
+        .or_else(|| first(answer, "nextContinuationData")?["continuation"].as_str())
+        .map(String::from)
+}
+
+/// The later parts of a long list, a bounded number of them.
+fn following(answer: &Value) -> Vec<Value> {
+    let mut parts: Vec<Value> = Vec::new();
+    let mut next = continuation(answer);
+    while let Some(token) = next.filter(|_| parts.len() < 20) {
+        let Ok(part) = web("browse", json!({ "continuation": token })) else {
+            break;
+        };
+        next = continuation(&part);
+        parts.push(part);
+    }
+    parts
+}
+
+pub fn library_playlists() -> Result<Vec<Card>, String> {
+    let answer = web("browse", json!({ "browseId": "FEmusic_liked_playlists" }))?;
+    let later = following(&answer);
+    let cards = std::iter::once(&answer)
+        .chain(&later)
+        .flat_map(|part| all(part, "musicTwoRowItemRenderer"))
+        .filter_map(|item| match tile(item) {
+            Some(Entry::Card(card)) if card.kind == "playlist" => Some(card),
+            _ => None,
+        })
+        .collect();
+    Ok(cards)
 }
 
 /// The whole of a song's audio, as AAC in an MP4 file.
@@ -385,8 +453,15 @@ pub fn audio(id: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{row_song, seconds};
+    use super::{proof, row_song, seconds};
     use serde_json::json;
+
+    #[test]
+    fn signs_as_the_web_page_does() {
+        // SHA-1 of "1 secret https://music.youtube.com".
+        let signed = proof("secret", 1);
+        assert!(signed.starts_with("SAPISIDHASH 1_") && signed.len() == "SAPISIDHASH 1_".len() + 40);
+    }
 
     #[test]
     fn reads_lengths() {
