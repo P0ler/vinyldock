@@ -1,6 +1,7 @@
 //! Reads and controls the current song through Windows media controls.
 
-use crate::spotify;
+use crate::{spotify, youtube};
+use tauri::AppHandle;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -105,9 +106,15 @@ fn read_artwork(session: &Session) -> windows::core::Result<Option<String>> {
 }
 
 #[tauri::command(async)]
-pub fn now_playing() -> Result<Option<Track>, String> {
+pub fn now_playing(app: AppHandle) -> Result<Option<Track>, String> {
     // While vinyldock is the player, it knows better than Windows.
-    if let Some(track) = spotify::now_playing() {
+    let spotify = spotify::now_playing();
+    if let Some(track) = youtube::now_playing(&app) {
+        if track.playing || !spotify.as_ref().is_some_and(|s| s.playing) {
+            return Ok(Some(track));
+        }
+    }
+    if let Some(track) = spotify {
         return Ok(Some(track));
     }
     match current_session()? {
@@ -118,8 +125,9 @@ pub fn now_playing() -> Result<Option<Track>, String> {
 
 /// Cover art as a data URL. Many sources have none, which is not an error.
 #[tauri::command(async)]
-pub fn artwork() -> Result<Option<String>, String> {
-    if let Some(url) = spotify::cover() {
+pub fn artwork(app: AppHandle) -> Result<Option<String>, String> {
+    let ours = youtube::now_playing(&app).and_then(|_| youtube::cover());
+    if let Some(url) = ours.or_else(spotify::cover) {
         return Ok(crate::artwork::data_url(&url));
     }
     Ok(current_session()?.and_then(|s| read_artwork(&s).ok().flatten()))
@@ -127,8 +135,9 @@ pub fn artwork() -> Result<Option<String>, String> {
 
 /// Returns whether the player accepted the command.
 #[tauri::command(async)]
-pub fn control(action: Action) -> Result<bool, String> {
-    if let Some(accepted) = spotify::control(&action) {
+pub fn control(app: AppHandle, action: Action) -> Result<bool, String> {
+    let ours = youtube::control(&app, &action);
+    if let Some(accepted) = ours.or_else(|| spotify::control(&action)) {
         return Ok(accepted);
     }
     let Some(session) = current_session()? else {
@@ -150,8 +159,9 @@ fn seek_ticks(start: i64, end: i64, position_ms: i64) -> i64 {
 
 /// Jumps within the current song. Returns whether the player accepted it.
 #[tauri::command(async)]
-pub fn seek(position_ms: i64) -> Result<bool, String> {
-    if let Some(accepted) = spotify::seek(position_ms) {
+pub fn seek(app: AppHandle, position_ms: i64) -> Result<bool, String> {
+    let ours = youtube::seek(&app, position_ms);
+    if let Some(accepted) = ours.or_else(|| spotify::seek(position_ms)) {
         return Ok(accepted);
     }
     let Some(session) = current_session()? else {

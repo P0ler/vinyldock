@@ -60,9 +60,9 @@ pub fn register(app: &tauri::App) -> tauri::Result<()> {
 fn run(app: &AppHandle, command: Command) {
     match command {
         Command::ShowHide => show_hide(app),
-        Command::Toggle => control(Action::Toggle),
-        Command::Next => control(Action::Next),
-        Command::Previous => control(Action::Previous),
+        Command::Toggle => control(app, Action::Toggle),
+        Command::Next => control(app, Action::Next),
+        Command::Previous => control(app, Action::Previous),
         // The page owns the pill button and the theme list, so it does these.
         Command::Pill => tell_page(app, "toggle-pill"),
         Command::Theme => tell_page(app, "next-theme"),
@@ -88,9 +88,10 @@ fn show_hide(app: &AppHandle) {
 }
 
 /// Windows media calls block, so they run off the main thread.
-fn control(action: Action) {
+fn control(app: &AppHandle, action: Action) {
+    let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(error) = media::control(action) {
+        if let Err(error) = media::control(app, action) {
             eprintln!("media shortcut failed: {error}");
         }
     });

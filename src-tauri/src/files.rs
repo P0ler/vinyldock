@@ -8,7 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 pub fn pick_files(app: AppHandle) -> Vec<String> {
     app.dialog()
         .file()
-        .add_filter("Audio", &["mp3", "flac"])
+        .add_filter("Audio", &["mp3", "flac", "m4a"])
         .blocking_pick_files()
         .unwrap_or_default()
         .into_iter()

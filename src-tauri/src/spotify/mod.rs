@@ -331,6 +331,15 @@ pub fn cover() -> Option<String> {
     with(|s| s.song.as_ref().map(|song| song.cover.clone())).filter(|url| !url.is_empty())
 }
 
+/// Stops Spotify talking over another source.
+pub fn pause() {
+    with(|s| {
+        if let Some(spirc) = s.spirc.as_ref().filter(|_| s.playing) {
+            let _ = spirc.pause();
+        }
+    });
+}
+
 /// `None` when vinyldock is not the player, so the command goes elsewhere.
 pub fn control(action: &Action) -> Option<bool> {
     with(|s| {

@@ -6,6 +6,7 @@ mod dsp;
 mod files;
 mod artwork;
 mod wave;
+mod youtube;
 mod wordsync;
 mod lyrics;
 mod media;
@@ -118,6 +119,9 @@ fn main() {
             media::artwork,
             media::control,
             media::seek,
+            youtube::youtube_search,
+            youtube::youtube_play,
+            youtube::youtube_stop,
             spotify::spotify_connect,
             spotify::spotify_disconnect,
             spotify::spotify_status,

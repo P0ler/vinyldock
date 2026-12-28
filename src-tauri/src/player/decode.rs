@@ -10,7 +10,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
-pub const EXTENSIONS: [&str; 2] = ["mp3", "flac"];
+pub const EXTENSIONS: [&str; 3] = ["mp3", "flac", "m4a"];
 /// Decoded and thrown away before a seek target: an MP3 frame needs the ones
 /// before it (bit reservoir and overlap) to come out right.
 const PREROLL_S: f64 = 0.2;
