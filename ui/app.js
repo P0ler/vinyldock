@@ -1,0 +1,1007 @@
+// The app's window: sidebar, top bar and the Home, Search and collection pages.
+// Music comes from YouTube Music; the library is kept in localStorage. Text from
+// the server is only ever written with textContent.
+(() => {
+  const STORE_KEY = "vinyldock:library";
+  const RECENT_SONGS = 30;
+  const RECENT_CARDS = 12;
+  const SEARCH_DELAY_MS = 350;
+  const KINDS = { album: "Album", playlist: "Playlist", artist: "Artist" };
+  const FILTERS = [["all", "All"], ["songs", "Songs"], ["artists", "Artists"], ["albums", "Albums"], ["playlists", "Playlists"]];
+  const ICONS = {
+    home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
+    search: "M10.5 3a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15 M16 16l5 5",
+    library: "M4 3v18 M9.5 3v18 M15 4l5 16",
+    plus: "M12 4v16 M4 12h16",
+    back: "M15 5l-7 7 7 7",
+    forward: "M9 5l7 7-7 7",
+    gear: "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7 M10.5 2.5h3l.5 2.6 1.7.7 2.2-1.5 2.1 2.1-1.5 2.2.7 1.7 2.3.5v3l-2.3.5-.7 1.7 1.5 2.2-2.1 2.1-2.2-1.5-1.7.7-.5 2.5h-3l-.5-2.5-1.7-.7-2.2 1.5-2.1-2.1 1.5-2.2-.7-1.7-2.5-.5v-3l2.5-.5.7-1.7-1.5-2.2 2.1-2.1 2.2 1.5 1.7-.7z",
+    close: "M6 6l12 12 M18 6L6 18",
+    play: "M7 4.5v15l13-7.5z",
+    pause: "M6.5 4.5h4v15h-4z M13.5 4.5h4v15h-4z",
+    shuffle: "M3 6h3.5l10 12H20 M3 18h3.5l2.8-3.4 M13.7 9.4 16.500 6H20 M17.500 3.500 20.500 6l-3 2.500 M17.500 15.500l3 2.500-3 2.500",
+    heart: "M12 20S3.5 14.8 3.5 8.8A4.6 4.6 0 0 1 12 6.3a4.6 4.6 0 0 1 8.500 2.500C20.500 14.800 12 20 12 20z",
+    more: "M4.500 12h1.200 M11.400 12h1.200 M18.300 12h1.200",
+    clock: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18 M12 7v5l3.500 2",
+    speaker: "M4 9h4l5-4v14l-5-4H4z M16 9a4 4 0 0 1 0 6 M18.500 6.500a8 8 0 0 1 0 11",
+  };
+
+  // ---- Small helpers ----
+
+  function element(tag, properties = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), properties);
+    node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
+    return node;
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", `va-icon va-icon-${name}`);
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function button(className, label, onClick, ...children) {
+    const node = element("button", { type: "button", className }, ...children);
+    if (label) {
+      node.title = label;
+      node.setAttribute("aria-label", label);
+    }
+    node.addEventListener("click", onClick);
+    return node;
+  }
+
+  // Fails as a rejected promise when the app or the command is missing.
+  const invoke = async (command, args) => window.__TAURI__.core.invoke(command, args);
+  const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const reason = (error, fallback) => (typeof error === "string" && error ? error : fallback);
+  const list = (value) => (Array.isArray(value) ? value : []);
+
+  function time(seconds) {
+    if (!(seconds > 0)) return "";
+    const whole = Math.round(seconds);
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+  }
+
+  function total(songs) {
+    const count = songs.length === 1 ? "1 song" : `${songs.length} songs`;
+    const minutes = Math.round(songs.reduce((sum, song) => sum + (song.duration || 0), 0) / 60);
+    if (!minutes) return count;
+    return `${count}, ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr ${minutes % 60} min`}`;
+  }
+
+  // Each name keeps its own colour, for the gradient behind a heading.
+  const hue = (text) => [...String(text)].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 360, 7);
+
+  function cover(url, glyph = "♪", className = "") {
+    const tile = element("span", { className: `va-cover ${className}`, textContent: glyph });
+    tile.setAttribute("aria-hidden", "true");
+    if (url) {
+      const image = element("img", { alt: "", loading: "lazy", decoding: "async", draggable: false });
+      image.addEventListener("error", () => image.remove());
+      image.src = url;
+      tile.append(image);
+    }
+    return tile;
+  }
+
+  const likedCover = () => {
+    const tile = element("span", { className: "va-cover va-liked-cover" }, icon("heart"));
+    tile.setAttribute("aria-hidden", "true");
+    return tile;
+  };
+
+  // ---- Library (kept on this computer) ----
+
+  function readLibrary() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    } catch (error) {
+      console.warn("The library could not be read:", error);
+    }
+    const songs = (value) => list(value).filter((song) => song?.id);
+    return {
+      liked: songs(saved?.liked),
+      saved: list(saved?.saved).filter((card) => card?.id && KINDS[card.kind]),
+      playlists: list(saved?.playlists).filter((it) => it?.id).map((it) => ({ ...it, songs: songs(it.songs) })),
+      recent: songs(saved?.recent),
+      recentCards: list(saved?.recentCards).filter((card) => card?.id),
+    };
+  }
+
+  const library = readLibrary();
+
+  function store() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(library));
+    } catch (error) {
+      console.warn("The library could not be saved:", error);
+      say("Your library could not be saved.");
+    }
+  }
+
+  function changed(detail = {}) {
+    store();
+    renderSidebar();
+    emit("vinyldock:library", detail);
+  }
+
+  const isLiked = (id) => library.liked.some((song) => song.id === id);
+  const isSaved = (id) => library.saved.some((card) => card.id === id);
+  const playlistById = (id) => library.playlists.find((playlist) => playlist.id === id);
+
+  function toggleLike(song) {
+    if (!song?.id) return;
+    const liked = !isLiked(song.id);
+    library.liked = liked ? [{ ...song }, ...library.liked] : library.liked.filter((it) => it.id !== song.id);
+    changed({ id: song.id, liked });
+    say(liked ? "Added to Liked Songs" : "Removed from Liked Songs");
+    refresh(current().name === "liked");
+  }
+
+  function toggleSaved(card) {
+    const save = !isSaved(card.id);
+    library.saved = save ? [{ ...card }, ...library.saved] : library.saved.filter((it) => it.id !== card.id);
+    changed();
+    say(save ? "Added to Your Library" : "Removed from Your Library");
+    refresh(false);
+  }
+
+  function createPlaylist(song) {
+    let number = library.playlists.length + 1;
+    while (library.playlists.some((it) => it.name === `My Playlist #${number}`)) number += 1;
+    const playlist = { id: `local:${Date.now().toString(36)}`, name: `My Playlist #${number}`, songs: song ? [{ ...song }] : [] };
+    library.playlists.unshift(playlist);
+    changed();
+    if (song) say(`Added to ${playlist.name}`);
+    else open("playlist", { id: playlist.id });
+  }
+
+  function addToPlaylist(playlist, song) {
+    if (playlist.songs.some((it) => it.id === song.id)) return say(`Already in ${playlist.name}`);
+    playlist.songs.push({ ...song });
+    changed();
+    say(`Added to ${playlist.name}`);
+    refresh(current().id === playlist.id);
+  }
+
+  // ---- The frame ----
+
+  const navItem = (name, label) => {
+    const item = button("va-nav", "", () => go(name), icon(name), element("span", { textContent: label }));
+    item.dataset.go = name;
+    return item;
+  };
+  const navs = [navItem("home", "Home"), navItem("search", "Search")];
+
+  let libraryKind = ""; // "" shows everything.
+  const chips = element("div", { className: "va-chips" });
+  const sideList = element("ul", { className: "va-side-list" });
+  const sidebar = element("aside", { className: "va-side" },
+    element("div", { className: "va-pane va-side-nav" }, ...navs),
+    element("div", { className: "va-pane va-side-library" },
+      element("div", { className: "va-side-head" },
+        icon("library"), element("h2", { textContent: "Your Library" }),
+        button("va-round", "Create playlist", () => createPlaylist(), icon("plus"))),
+      chips, sideList));
+
+  const backButton = button("va-history", "Go back", () => back(), icon("back"));
+  const forwardButton = button("va-history", "Go forward", () => forward(), icon("forward"));
+  const query = element("input", { type: "text", autocomplete: "off", spellcheck: false, placeholder: "What do you want to play?" });
+  query.setAttribute("aria-label", "Search");
+  const clear = button("va-clear", "Clear search", () => {
+    query.value = "";
+    typed();
+    query.focus();
+  }, icon("close"));
+  clear.hidden = true;
+  const gear = button("va-round va-gear", "Settings", () => emit("vinyldock:settings"), icon("gear"));
+  gear.id = "app-settings";
+  const spacer = element("div", { className: "va-spacer" });
+  const top = element("header", { className: "va-top" },
+    backButton, forwardButton,
+    element("div", { className: "va-search" }, icon("search"), query, clear),
+    spacer, gear);
+  for (const node of [top, spacer]) node.setAttribute("data-tauri-drag-region", "");
+
+  const view = element("div", { className: "va-view" });
+  const scroller = element("div", { className: "va-scroll" }, view);
+  const toast = element("p", { className: "va-toast" });
+  toast.setAttribute("role", "status");
+  const main = element("div", { className: "va-pane va-main" }, scroller, top, toast);
+
+  const root = element("div", { id: "app" }, sidebar, main);
+  // The window's shortcuts skip anything inside [contenteditable], whatever its
+  // value, which keeps Space and the arrows with this view.
+  root.setAttribute("contenteditable", "false");
+  document.body.append(root);
+
+  let toastTimer = 0;
+  function say(text) {
+    toast.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.textContent = ""), 3500);
+  }
+
+  // ---- History ----
+
+  const history = [{ name: "home" }];
+  let position = 0;
+  const current = () => history[position];
+
+  function route() {
+    closeMenu();
+    const page = current();
+    document.body.dataset.page = page.name;
+    emit("vinyldock:route", { page: page.name });
+    root.hidden = page.name === "lyrics"; // Another script draws the lyrics.
+    backButton.disabled = position === 0;
+    forwardButton.disabled = position === history.length - 1;
+    for (const item of navs) {
+      if (item.dataset.go === page.name) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    }
+    if (page.name === "lyrics") return;
+    query.value = page.name === "search" ? page.query ?? "" : "";
+    clear.hidden = !query.value;
+    render();
+    markSidebar();
+    scroller.scrollTop = page.scroll ?? 0;
+    shade();
+  }
+
+  function open(name, extra = {}) {
+    const page = current();
+    if (page.name === name && page.id === extra.id) return;
+    if (!root.hidden) page.scroll = scroller.scrollTop;
+    history.splice(position + 1, Infinity, { name, ...extra });
+    position = history.length - 1;
+    route();
+  }
+
+  function move(step) {
+    if (!history[position + step]) return;
+    if (!root.hidden) current().scroll = scroller.scrollTop;
+    position += step;
+    route();
+  }
+
+  const back = () => move(-1);
+  const forward = () => move(1);
+
+  function go(name) {
+    if (name === "back") return back();
+    if (!["home", "search", "lyrics", "liked"].includes(name)) return;
+    open(name);
+    if (name === "search") query.focus();
+  }
+
+  const openCard = (card) => open(card.kind, { id: card.id, card });
+
+  // ---- Songs from the server, kept so that going back is instant ----
+
+  const cache = new Map();
+
+  function fetched(key, command, args) {
+    let reply = cache.get(key);
+    if (!reply) {
+      reply = invoke(command, args);
+      cache.set(key, reply);
+      reply.catch(() => cache.delete(key));
+      if (cache.size > 60) cache.delete(cache.keys().next().value);
+    }
+    return reply;
+  }
+
+  const tracks = (id) => fetched(`tracks:${id}`, "yt_tracks", { id });
+
+  // ---- Playing ----
+
+  let queueContext = ""; // Which page the queue came from.
+  let playing = null; // { id, title, artist } of the song being heard.
+  let paused = false;
+  let lastTrack = "";
+  let plays = 0; // Only the latest click may set the queue.
+
+  async function play(songs, index, context, card) {
+    if (!songs.length) return;
+    const request = ++plays;
+    const queue = songs.slice();
+    main.setAttribute("aria-busy", "true");
+    try {
+      await invoke("youtube_play", { queue, index });
+      if (request !== plays) return;
+      queueContext = context;
+      const song = queue[index];
+      library.recent = [song, ...library.recent.filter((it) => it.id !== song.id)].slice(0, RECENT_SONGS);
+      if (card) {
+        library.recentCards = [card, ...library.recentCards.filter((it) => it.id !== card.id)].slice(0, RECENT_CARDS);
+      }
+      store();
+      paused = false;
+      window.vdQueue = { songs: queue, index };
+      emit("vinyldock:queue", window.vdQueue);
+    } catch (error) {
+      if (request !== plays) return;
+      console.warn("youtube_play failed:", error);
+      say(reason(error, "That song could not be played."));
+    }
+    main.removeAttribute("aria-busy");
+  }
+
+  async function toggle() {
+    try {
+      await invoke("control", { action: "toggle" });
+      paused = !paused;
+      mark();
+    } catch (error) {
+      console.warn("control failed:", error);
+      say("Playback could not be changed.");
+    }
+  }
+
+  function shuffled(songs) {
+    const copy = songs.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  async function playCard(card) {
+    try {
+      const found = await tracks(card.id);
+      if (!list(found?.songs).length) return say("No songs found.");
+      play(found.songs, 0, card.id, card);
+    } catch (error) {
+      console.warn("yt_tracks failed:", error);
+      say(reason(error, "The songs could not be loaded."));
+    }
+  }
+
+  const isPlaying = (song) => Boolean(playing)
+    && (playing.id ? song.id === playing.id : song.title === playing.title && song.artist === playing.artist);
+
+  // Marks the playing row, sidebar entry and play button without redrawing.
+  function mark() {
+    for (const row of view.querySelectorAll(".va-row")) {
+      const on = isPlaying(row.song);
+      row.classList.toggle("va-playing", on);
+      row.classList.toggle("va-sounding", on && !paused);
+      if (on) row.setAttribute("aria-current", "true");
+      else row.removeAttribute("aria-current");
+    }
+    const big = view.querySelector(".va-play-big");
+    if (big) {
+      const on = big.dataset.context === queueContext && !paused;
+      big.replaceChildren(icon(on ? "pause" : "play"));
+      big.title = on ? "Pause" : "Play";
+      big.setAttribute("aria-label", big.title);
+    }
+    markSidebar();
+  }
+
+  window.addEventListener("vinyldock:queue", () => {
+    const song = window.vdQueue?.songs?.[window.vdQueue.index];
+    if (!song) return;
+    playing = { id: song.id, title: song.title, artist: song.artist };
+    mark();
+  });
+
+  window.addEventListener("vinyldock:track", ({ detail }) => {
+    const key = detail ? `${detail.title}\n${detail.artist}` : "";
+    const isNew = key !== lastTrack;
+    const wasPaused = paused;
+    lastTrack = key;
+    if (detail) paused = !detail.playing;
+    if (isNew && detail) {
+      const queued = window.vdQueue?.songs?.find((song) => song.title === detail.title);
+      playing = { id: queued?.id, title: detail.title, artist: detail.artist };
+    }
+    if (isNew || wasPaused !== paused) mark();
+  });
+
+  // ---- Sidebar ----
+
+  function sideEntry(entry) {
+    const item = button("va-item", "", entry.open,
+      entry.art,
+      element("span", { className: "va-names" },
+        element("span", { className: "va-name", textContent: entry.name }),
+        element("span", { className: "va-sub", textContent: entry.detail })),
+      icon("speaker"));
+    item.title = entry.name;
+    item.dataset.id = entry.id;
+    return element("li", {}, item);
+  }
+
+  function renderSidebar() {
+    const entries = [];
+    if (!libraryKind || libraryKind === "playlist") {
+      const count = library.liked.length;
+      entries.push({ id: "liked", name: "Liked Songs", detail: `Playlist • ${count === 1 ? "1 song" : `${count} songs`}`,
+        art: likedCover(), open: () => open("liked") });
+      for (const playlist of library.playlists) {
+        entries.push({ id: playlist.id, name: playlist.name, detail: "Playlist • You",
+          art: cover(playlist.songs[0]?.cover), open: () => open("playlist", { id: playlist.id }) });
+      }
+    }
+    for (const card of library.saved) {
+      if (libraryKind && card.kind !== libraryKind) continue;
+      entries.push({ id: card.id, name: card.title,
+        detail: card.kind === "artist" || !card.subtitle ? KINDS[card.kind] : `${KINDS[card.kind]} • ${card.subtitle}`,
+        art: cover(card.cover, "♪", card.kind === "artist" ? "va-circle" : ""), open: () => openCard(card) });
+    }
+    sideList.replaceChildren(...entries.map(sideEntry));
+    if (!entries.length) {
+      sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
+    }
+
+    chips.replaceChildren(...["playlist", "album", "artist"].map((kind) => {
+      const chip = button("va-chip", "", () => {
+        libraryKind = libraryKind === kind ? "" : kind;
+        renderSidebar();
+      });
+      chip.textContent = `${KINDS[kind]}s`;
+      chip.setAttribute("aria-pressed", String(libraryKind === kind));
+      return chip;
+    }));
+    markSidebar();
+  }
+
+  function markSidebar() {
+    const page = current();
+    const shown = page.name === "liked" ? "liked" : page.id;
+    for (const item of sideList.querySelectorAll(".va-item")) {
+      if (item.dataset.id === shown) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+      item.classList.toggle("va-playing", item.dataset.id === queueContext);
+    }
+  }
+
+  // ---- The row menu ----
+
+  let menu = null;
+
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+  }
+
+  // items: [{ label, run, stay }]; "stay" keeps the menu open for a second step.
+  function showMenu(x, y, items) {
+    closeMenu();
+    menu = element("div", { className: "va-menu" }, ...items.map(({ label, run, stay }) => {
+      const item = button("va-menu-item", "", (event) => {
+        event.stopPropagation();
+        if (!stay) closeMenu();
+        run(item);
+      });
+      item.textContent = label;
+      return item;
+    }));
+    root.append(menu);
+    const box = menu.getBoundingClientRect();
+    const bounds = root.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(x, bounds.right - box.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, bounds.bottom - box.height - 8))}px`;
+    menu.querySelector("button")?.focus();
+  }
+
+  function songMenu(x, y, song, playlist) {
+    const items = [
+      { label: "Add to playlist  ›", stay: true, run: () => showMenu(x, y, [
+        { label: "New playlist", run: () => createPlaylist(song) },
+        ...library.playlists.map((it) => ({ label: it.name, run: () => addToPlaylist(it, song) })),
+      ]) },
+      { label: isLiked(song.id) ? "Remove from Liked Songs" : "Save to Liked Songs", run: () => toggleLike(song) },
+    ];
+    if (playlist) {
+      items.push({ label: "Remove from this playlist", run: () => {
+        playlist.songs = playlist.songs.filter((it) => it.id !== song.id);
+        changed();
+        refresh(true);
+      } });
+    }
+    if (song.artistId) items.push({ label: "Go to artist", run: () => open("artist", { id: song.artistId }) });
+    if (song.albumId) items.push({ label: "Go to album", run: () => open("album", { id: song.albumId }) });
+    showMenu(x, y, items);
+  }
+
+  // ---- Song table ----
+
+  function heart(song) {
+    const node = button("va-heart", "", () => toggleLike(song), icon("heart"));
+    node.dataset.id = song.id;
+    paintHeart(node);
+    return node;
+  }
+
+  function paintHeart(node) {
+    const liked = isLiked(node.dataset.id);
+    node.setAttribute("aria-pressed", String(liked));
+    node.title = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
+    node.setAttribute("aria-label", node.title);
+  }
+
+  function link(text, id, kind, className) {
+    if (!id || !text) return element("span", { className, textContent: text });
+    const node = button(`va-link ${className}`, "", (event) => {
+      event.stopPropagation();
+      open(kind, { id });
+    });
+    node.textContent = text;
+    return node;
+  }
+
+  // options: { context, card, playlist, art, album, header }
+  function songTable(songs, options) {
+    const { art = true, album = true, header = true } = options;
+    const table = element("div", { className: `va-table${album ? "" : " va-no-album"}` });
+    if (header) {
+      table.append(element("div", { className: "va-columns" },
+        element("span", { className: "va-number", textContent: "#" }),
+        element("span", { textContent: "Title" }),
+        element("span", { className: "va-album", textContent: album ? "Album" : "" }),
+        element("span"), element("span", { className: "va-time", title: "Duration" }, icon("clock")), element("span")));
+    }
+    table.append(...songs.map((song, index) => {
+      const start = () => play(songs, index, options.context, options.card);
+      const more = button("va-more", `More options for ${song.title}`, (event) => {
+        event.stopPropagation();
+        const box = more.getBoundingClientRect();
+        songMenu(box.right - 220, box.bottom + 4, song, options.playlist);
+      }, icon("more"));
+      const row = element("div", { className: "va-row", tabIndex: 0 },
+        element("span", { className: "va-number" },
+          element("span", { className: "va-index", textContent: String(index + 1) }),
+          icon("play"),
+          element("span", { className: "va-bars" }, element("i"), element("i"), element("i"))),
+        element("span", { className: "va-song" }, art ? cover(song.cover) : null,
+          element("span", { className: "va-names" },
+            element("span", { className: "va-name", textContent: song.title }),
+            link(song.artist, song.artistId, "artist", "va-sub"))),
+        element("span", { className: "va-album" }, album ? link(song.album, song.albumId, "album", "va-sub") : null),
+        heart(song),
+        element("span", { className: "va-time", textContent: time(song.duration) }),
+        more);
+      row.song = song;
+      row.addEventListener("click", (event) => {
+        if (!event.target.closest("button")) start();
+      });
+      row.addEventListener("keydown", (event) => {
+        if (event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        start();
+      });
+      row.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        songMenu(event.clientX, event.clientY, song, options.playlist);
+      });
+      return row;
+    }));
+    return table;
+  }
+
+  // ---- Cards and shelves ----
+
+  // A Card opens its page; a Song plays from its place among the shelf's songs.
+  function card(item, songs) {
+    const isCard = Boolean(KINDS[item.kind]);
+    const act = () => (isCard ? openCard(item) : play(songs, songs.indexOf(item), `shelf:${item.id}`));
+    const start = () => (isCard ? playCard(item) : act());
+    const sub = isCard ? item.subtitle || KINDS[item.kind] : item.artist;
+    const body = button("va-card-body", "", act,
+      cover(item.cover, "♪", item.kind === "artist" ? "va-circle" : ""),
+      element("span", { className: "va-name", textContent: item.title }),
+      element("span", { className: "va-sub", textContent: sub }));
+    body.title = item.title;
+    return element("div", { className: "va-card" }, body,
+      button("va-play va-card-play", `Play ${item.title}`, start, icon("play")));
+  }
+
+  function shelf(title, items, { wrap = false } = {}) {
+    const songs = items.filter((item) => !KINDS[item.kind]);
+    const row = element("div", { className: wrap ? "va-grid" : "va-shelf" }, ...items.map((item) => card(item, songs)));
+    const scroll = (sign) => row.scrollBy({ left: sign * row.clientWidth * 0.9, behavior: "smooth" });
+    const arrows = element("div", { className: "va-arrows" },
+      button("va-round", `Scroll ${title} left`, () => scroll(-1), icon("back")),
+      button("va-round", `Scroll ${title} right`, () => scroll(1), icon("forward")));
+    arrows.hidden = true;
+    const section = element("section", { className: "va-section" },
+      element("div", { className: "va-section-head" }, element("h2", { textContent: title }), arrows), row);
+    if (!wrap) new ResizeObserver(() => (arrows.hidden = row.scrollWidth <= row.clientWidth + 1)).observe(row);
+    return section;
+  }
+
+  function note(text, retry) {
+    const box = element("div", { className: "va-note" }, element("p", { textContent: text }));
+    if (retry) {
+      const again = button("va-chip", "", retry);
+      again.textContent = "Try again";
+      box.append(again);
+    }
+    return box;
+  }
+
+  // ---- Pages ----
+
+  let renders = 0; // A reply for an earlier page is dropped.
+
+  function render() {
+    renders += 1;
+    const page = current();
+    view.replaceChildren();
+    view.className = "va-view";
+    view.style.removeProperty("--hue");
+    main.style.removeProperty("--hue");
+    if (page.name === "home") renderHome(renders);
+    else if (page.name === "search") renderSearch(page, renders);
+    else renderCollection(page, renders);
+  }
+
+  // Redraws after the library changed. Pages that only show hearts and a save
+  // button are patched instead, so that they do not jump.
+  function refresh(redraw) {
+    if (root.hidden) return;
+    if (redraw) {
+      const top = scroller.scrollTop;
+      render();
+      scroller.scrollTop = top;
+      return;
+    }
+    for (const node of view.querySelectorAll(".va-heart")) paintHeart(node);
+    const save = view.querySelector(".va-save");
+    if (save) paintSave(save);
+  }
+
+  function setTint(value) {
+    view.classList.add("va-tinted");
+    view.style.setProperty("--hue", value);
+    main.style.setProperty("--hue", value);
+  }
+
+  function tile(entry) {
+    return element("div", { className: "va-tile" },
+      button("va-tile-body", "", entry.open, entry.art,
+        element("span", { className: "va-name", textContent: entry.name })),
+      entry.play ? button("va-play va-tile-play", `Play ${entry.name}`, entry.play, icon("play")) : null);
+  }
+
+  // Up to eight shortcuts: liked songs, then what was played or kept lately.
+  function shortcuts() {
+    const entries = [{ id: "liked", name: "Liked Songs", art: likedCover(), open: () => open("liked"),
+      play: library.liked.length ? () => play(library.liked, 0, "liked") : null }];
+    const seen = new Set(["liked"]);
+    const add = (entry) => {
+      if (entries.length < 8 && !seen.has(entry.id)) entries.push(entry);
+      seen.add(entry.id);
+    };
+    const addCard = (it) => add({ id: it.id, name: it.title, art: cover(it.cover), open: () => openCard(it), play: () => playCard(it) });
+    library.recentCards.forEach(addCard);
+    for (const playlist of library.playlists) {
+      add({ id: playlist.id, name: playlist.name, art: cover(playlist.songs[0]?.cover),
+        open: () => open("playlist", { id: playlist.id }),
+        play: playlist.songs.length ? () => play(playlist.songs, 0, playlist.id) : null });
+    }
+    library.saved.forEach(addCard);
+    for (const song of library.recent) {
+      const start = () => play([song], 0, `shelf:${song.id}`);
+      add({ id: song.id, name: song.title, art: cover(song.cover), open: start, play: start });
+    }
+    return entries;
+  }
+
+  async function renderHome(request) {
+    setTint(210);
+    view.classList.add("va-home");
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    const loading = note("Loading…");
+    view.append(element("h1", { className: "va-greeting", textContent: greeting }),
+      element("div", { className: "va-tiles" }, ...shortcuts().map(tile)));
+    if (library.recent.length) view.append(shelf("Recently played", library.recent.slice(0, 20)));
+    view.append(loading);
+    try {
+      const sections = await fetched("home", "yt_home");
+      if (request !== renders) return;
+      const shelves = list(sections).filter((section) => list(section.items).length);
+      loading.replaceWith(...shelves.map((section) => shelf(section.title, section.items)));
+      if (!shelves.length) view.append(note("Nothing to show yet. Search for something to play."));
+    } catch (error) {
+      if (request !== renders) return;
+      console.warn("yt_home failed:", error);
+      loading.replaceWith(note(reason(error, "Home could not be loaded."), render));
+    }
+  }
+
+  async function renderSearch(page, request) {
+    const text = (page.query ?? "").trim();
+    if (!text) {
+      view.append(note("Search for songs, artists, albums and playlists."));
+      return;
+    }
+    page.filter ??= "all";
+    const filters = element("div", { className: "va-chips va-filters" }, ...FILTERS.map(([id, label]) => {
+      const chip = button("va-chip", "", () => {
+        page.filter = id;
+        render();
+        scroller.scrollTop = 0;
+      });
+      chip.textContent = label;
+      chip.setAttribute("aria-pressed", String(page.filter === id));
+      return chip;
+    }));
+    const loading = note("Searching…");
+    view.append(filters, loading);
+    let found;
+    try {
+      found = await fetched(`search:${text}`, "yt_search", { query: text });
+    } catch (error) {
+      if (request !== renders) return;
+      console.warn("yt_search failed:", error);
+      loading.replaceWith(note(reason(error, "The search could not be done."), render));
+      return;
+    }
+    if (request !== renders) return;
+
+    const all = page.filter === "all";
+    const sections = [];
+    for (const [id, label] of FILTERS.slice(1)) {
+      const items = list(found?.[id]);
+      if ((!all && page.filter !== id) || !items.length) continue;
+      if (id !== "songs") sections.push(shelf(label, items, { wrap: !all }));
+      else {
+        const shown = all ? items.slice(0, 5) : items;
+        sections.push(element("section", { className: "va-section" },
+          element("div", { className: "va-section-head" }, element("h2", { textContent: label })),
+          songTable(shown, { context: `search:${text}`, header: !all, album: !all })));
+      }
+    }
+    loading.replaceWith(...(sections.length ? sections : [note(`No results for “${text}”.`)]));
+    mark();
+  }
+
+  // Liked songs, the user's own playlists, and albums, playlists and artists.
+  async function renderCollection(page, request) {
+    if (page.name === "liked") {
+      drawCollection(page, { kind: "Playlist", title: "Liked Songs", songs: library.liked, art: likedCover(), tint: 250 });
+      return;
+    }
+    if (page.id.startsWith("local:")) {
+      const playlist = playlistById(page.id);
+      if (!playlist) return void view.append(note("This playlist was deleted."));
+      drawCollection(page, { kind: "Playlist", title: playlist.name, songs: playlist.songs, playlist,
+        art: cover(playlist.songs[0]?.cover), tint: hue(playlist.id) });
+      return;
+    }
+    const loading = note("Loading songs…");
+    view.append(loading);
+    try {
+      const found = await tracks(page.id);
+      if (request !== renders) return;
+      const saved = page.card ?? library.saved.find((it) => it.id === page.id);
+      const info = {
+        id: page.id,
+        kind: page.name,
+        title: found?.title || saved?.title || "",
+        subtitle: saved?.subtitle || found?.subtitle || "",
+        cover: found?.cover || saved?.cover || "",
+      };
+      loading.remove();
+      drawCollection(page, { kind: KINDS[page.name], title: info.title, subtitle: found?.subtitle || info.subtitle,
+        songs: list(found?.songs), card: info, tint: hue(info.title),
+        art: cover(info.cover, "♪", page.name === "artist" ? "va-circle" : "") });
+    } catch (error) {
+      if (request !== renders) return;
+      console.warn("yt_tracks failed:", error);
+      loading.replaceWith(note(reason(error, "The songs could not be loaded."), render));
+    }
+  }
+
+  function paintSave(node) {
+    const saved = isSaved(node.dataset.id);
+    node.setAttribute("aria-pressed", String(saved));
+    node.title = saved ? "Remove from Your Library" : "Save to Your Library";
+    node.setAttribute("aria-label", node.title);
+  }
+
+  function rename(playlist, heading) {
+    const input = element("input", { className: "va-rename", type: "text", value: playlist.name, maxLength: 100 });
+    input.setAttribute("aria-label", "Playlist name");
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      if (keep && name) {
+        playlist.name = name;
+        changed();
+      }
+      if (input.isConnected) refresh(true);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) finish(true);
+      else if (event.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+    heading.replaceWith(input);
+    input.select();
+  }
+
+  function deletePlaylist(playlist) {
+    library.playlists = library.playlists.filter((it) => it !== playlist);
+    // No history entry may lead back to it.
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      if (history[i].id !== playlist.id) continue;
+      history.splice(i, 1);
+      if (i <= position) position -= 1;
+    }
+    if (position < 0) {
+      history.unshift({ name: "home" });
+      position = 0;
+    }
+    changed();
+    route();
+  }
+
+  function drawCollection(page, data) {
+    const { songs, playlist } = data;
+    const context = page.name === "liked" ? "liked" : page.id;
+    setTint(data.tint);
+
+    const length = data.title.length > 40 ? "va-long" : data.title.length > 22 ? "va-medium" : "";
+    const heading = element("h1", { className: length, textContent: data.title, title: data.title });
+    if (playlist) {
+      heading.classList.add("va-editable");
+      heading.tabIndex = 0;
+      heading.title = "Rename playlist";
+      heading.addEventListener("click", () => rename(playlist, heading));
+      heading.addEventListener("keydown", (event) => event.key === "Enter" && rename(playlist, heading));
+    }
+    const meta = [data.subtitle, songs.length ? total(songs) : ""].filter(Boolean).join(" • ");
+    const hero = element("div", { className: "va-hero" }, data.art,
+      element("div", { className: "va-heading" },
+        element("p", { textContent: data.kind }), heading,
+        element("p", { className: "va-meta", textContent: meta })));
+
+    const actions = element("div", { className: "va-actions" });
+    if (songs.length) {
+      const big = button("va-play va-play-big", "Play", () => {
+        if (queueContext === context) toggle();
+        else play(songs, 0, context, data.card);
+      }, icon("play"));
+      big.dataset.context = context;
+      actions.append(big, button("va-action", "Shuffle play", () => play(shuffled(songs), 0, context, data.card), icon("shuffle")));
+    }
+    if (data.card) {
+      const save = button("va-action va-save", "", () => toggleSaved(data.card), icon("heart"));
+      save.dataset.id = data.card.id;
+      paintSave(save);
+      actions.append(save);
+    }
+    if (playlist) {
+      const more = button("va-action", "Playlist options", (event) => {
+        event.stopPropagation();
+        const box = more.getBoundingClientRect();
+        showMenu(box.left, box.bottom + 4, [
+          { label: "Rename", run: () => rename(playlist, view.querySelector(".va-heading h1")) },
+          { label: "Delete playlist", stay: true, run: (item) => {
+            if (item.dataset.sure) {
+              closeMenu();
+              deletePlaylist(playlist);
+              return;
+            }
+            item.dataset.sure = "yes";
+            item.textContent = "Click again to delete";
+          } },
+        ]);
+      }, icon("more"));
+      actions.append(more);
+    }
+
+    const table = songTable(songs, { context, card: data.card, playlist,
+      art: page.name !== "album", album: page.name !== "album" });
+    const none = note("No songs match your filter.");
+    const apply = () => {
+      const wanted = (page.filter ?? "").trim().toLowerCase();
+      let shown = 0;
+      for (const row of table.querySelectorAll(".va-row")) {
+        const { title, artist, album } = row.song;
+        row.hidden = Boolean(wanted) && ![title, artist, album].some((it) => it?.toLowerCase().includes(wanted));
+        if (!row.hidden) shown += 1;
+      }
+      none.hidden = !wanted || shown > 0;
+    };
+    if (songs.length) {
+      const filter = element("input", { type: "text", placeholder: "Filter", value: page.filter ?? "", spellcheck: false });
+      filter.setAttribute("aria-label", "Filter songs");
+      filter.addEventListener("input", () => {
+        page.filter = filter.value;
+        apply();
+      });
+      actions.append(element("label", { className: "va-filter" }, icon("search"), filter));
+    }
+
+    const empty = playlist ? "Add songs from the ••• menu on any song."
+      : page.name === "liked" ? "Songs you save by pressing the heart appear here." : "No songs found.";
+    view.append(hero, actions, ...(songs.length ? [table, none] : [note(empty)]));
+    apply();
+    mark();
+  }
+
+  // ---- Search box, scrolling and keys ----
+
+  let searchTimer = 0;
+
+  function runSearch() {
+    clearTimeout(searchTimer);
+    const text = query.value;
+    const page = current();
+    if (page.name !== "search") {
+      if (text.trim()) open("search", { query: text });
+      return;
+    }
+    if (page.query === text) return;
+    page.query = text;
+    render();
+    scroller.scrollTop = 0;
+  }
+
+  function typed() {
+    clear.hidden = !query.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS);
+  }
+
+  query.addEventListener("input", typed);
+  query.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) runSearch();
+  });
+  query.addEventListener("focus", () => {
+    if (current().name !== "search" && !query.value) open("search");
+  });
+
+  // The top bar takes on the page's colour as the content passes under it.
+  function shade() {
+    main.style.setProperty("--solid", String(Math.min(scroller.scrollTop / 200, 1)));
+    main.classList.toggle("va-scrolled", scroller.scrollTop > 0);
+  }
+
+  scroller.addEventListener("scroll", () => {
+    closeMenu();
+    shade();
+  }, { passive: true });
+
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMenu();
+    else if (!event.ctrlKey && !event.altKey) event.stopPropagation(); // Typing stays here.
+  });
+  window.addEventListener("pointerdown", (event) => {
+    if (menu && !menu.contains(event.target)) closeMenu();
+  }, true);
+  window.addEventListener("resize", closeMenu);
+  window.addEventListener("keydown", (event) => {
+    if (!event.altKey) return;
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    move(step);
+  });
+  window.addEventListener("mouseup", (event) => {
+    if (event.button === 3) back();
+    else if (event.button === 4) forward();
+  });
+
+  window.vdApp = { go, back };
+  window.vdLibrary = { isLiked, toggle: toggleLike };
+
+  renderSidebar();
+  route();
+})();

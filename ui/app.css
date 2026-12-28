@@ -1,0 +1,283 @@
+/* The app's window (app.js): sidebar, top bar and pages. It stops above the
+   player bar, whose height is --bar. */
+
+#app {
+  position: fixed;
+  inset: 0 0 var(--bar, 88px) 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 8px 0;
+  background: #000;
+  color: #fff;
+  font-family: "Figtree", "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: default;
+}
+#app[hidden], #app [hidden] { display: none !important; }
+
+/* The global round button and heading styles are undone here. */
+#app button {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#app button:hover:enabled { filter: none; }
+#app button:disabled { opacity: 0.4; cursor: default; }
+#app :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#app input { min-width: 0; border: none; outline: none; background: none; color: #fff; font: inherit; }
+#app input::placeholder { color: #a7a7a7; }
+#app ul { padding: 0; list-style: none; }
+
+#app .va-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#app :is(.va-icon-play, .va-icon-pause) { fill: currentColor; stroke-width: 1; }
+#app .va-icon-more { stroke-width: 2.8; }
+
+#app .va-pane { min-height: 0; border-radius: 8px; background: #121212; }
+
+#app .va-name, #app .va-sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#app .va-sub { color: #a7a7a7; font-size: 13px; }
+#app .va-names { display: block; flex: 1; min-width: 0; }
+
+#app .va-cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #282828;
+  color: #7a7a7a;
+  font-size: 18px;
+}
+#app .va-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#app .va-circle { border-radius: 50%; }
+#app .va-liked-cover { background: linear-gradient(135deg, #450af5, #8e8ee5 70%, #c4efd9); color: #fff; }
+#app .va-liked-cover .va-icon { width: 40%; height: 40%; fill: currentColor; }
+
+/* ---- Sidebar ---- */
+
+#app .va-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#app .va-side-nav { padding: 5px 12px; }
+#app .va-side-nav .va-nav { display: flex; align-items: center; gap: 20px; width: 100%; height: 46px; padding: 0 12px; color: #b3b3b3; font-size: 15px; font-weight: 700; }
+#app .va-nav:hover, #app .va-nav[aria-current] { color: #fff; }
+#app .va-nav .va-icon { width: 24px; height: 24px; }
+#app .va-nav[aria-current] .va-icon-home { fill: currentColor; }
+#app .va-nav[aria-current] .va-icon-search { stroke-width: 2.8; }
+
+#app .va-side-library { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+#app .va-side-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px 20px; color: #b3b3b3; }
+#app .va-side-head > .va-icon { width: 20px; height: 20px; }
+#app .va-side-head h2 { flex: 1; color: #fff; font-size: 16px; font-weight: 700; }
+
+#app .va-round { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #b3b3b3; }
+#app .va-round:hover:enabled { background: #1f1f1f; color: #fff; }
+#app .va-round .va-icon { width: 18px; height: 18px; }
+
+#app .va-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+#app .va-side-library .va-chips { padding: 4px 12px 8px; }
+#app .va-chip { height: 30px; padding: 0 12px; border-radius: 15px; background: #2a2a2a; font-size: 13px; }
+#app .va-chip:hover { background: #333; }
+#app .va-chip[aria-pressed="true"] { background: #fff; color: #000; }
+
+#app .va-side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; }
+#app .va-item { display: flex; align-items: center; gap: 12px; width: 100%; height: 60px; padding: 8px; border-radius: 6px; }
+#app .va-item:hover { background: #1f1f1f; }
+#app .va-item[aria-current] { background: #232323; }
+#app .va-item[aria-current]:hover { background: #393939; }
+#app .va-item .va-cover { width: 44px; height: 44px; }
+#app .va-item .va-circle { border-radius: 50%; }
+#app .va-item > .va-icon { display: none; color: #1ed760; }
+#app .va-item.va-playing > .va-icon { display: block; }
+#app .va-item.va-playing .va-name { color: #1ed760; }
+#app .va-empty { padding: 8px; color: #a7a7a7; font-size: 13px; }
+
+/* ---- Top bar ---- */
+
+#app .va-main { position: relative; overflow: hidden; }
+#app .va-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; container-type: inline-size; }
+
+#app .va-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px 0 24px; isolation: isolate; }
+#app .va-top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: hsl(var(--hue, 0) var(--saturation, 0%) 17%);
+  opacity: var(--solid, 0);
+  pointer-events: none;
+}
+#app .va-main[style*="--hue"] { --saturation: 45%; }
+
+#app .va-history { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #0000008c; }
+#app .va-history + .va-history { margin-right: 8px; }
+#app .va-history .va-icon { width: 18px; height: 18px; }
+
+#app .va-search { display: flex; flex: 0 1 440px; align-items: center; gap: 8px; min-width: 0; height: 34px; padding: 0 10px; border-radius: 17px; background: #242424; color: #a7a7a7; }
+#app .va-search:hover { background: #2a2a2a; }
+#app .va-search:focus-within { box-shadow: 0 0 0 2px #fff; }
+#app .va-search input { flex: 1; }
+#app .va-clear { display: grid; place-items: center; color: #b3b3b3; }
+#app .va-spacer { flex: 1; align-self: stretch; }
+/* The window buttons sit at the far right. */
+#app .va-gear { margin-right: 124px; }
+
+#app .va-toast:not(:empty) { position: absolute; bottom: 16px; left: 50%; z-index: 4; max-width: 90%; padding: 10px 16px; translate: -50% 0; border-radius: 8px; background: #fff; color: #000; pointer-events: none; }
+#app .va-main[aria-busy="true"], #app .va-main[aria-busy="true"] * { cursor: progress; }
+
+/* ---- Pages ---- */
+
+#app .va-view { position: relative; min-height: 100%; padding: 70px 24px 32px; }
+#app .va-tinted { background: linear-gradient(hsl(var(--hue) 55% 30%), hsl(var(--hue) 35% 14%) 260px, #121212 420px); }
+#app .va-home { background: linear-gradient(hsl(var(--hue) 25% 17%), #121212 320px); }
+
+#app h1.va-greeting { margin-top: 2px; font-size: 30px; font-weight: 700; line-height: 1.25; }
+#app .va-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 10px; margin-top: 18px; }
+#app .va-tile { position: relative; height: 60px; border-radius: 4px; background: #ffffff12; }
+#app .va-tile:hover { background: #ffffff29; }
+#app .va-tile-body { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; overflow: hidden; border-radius: 4px; }
+#app .va-tile-body .va-cover { width: 60px; height: 60px; border-radius: 4px 0 0 4px; }
+#app .va-tile-body .va-name { flex: 1; min-width: 0; padding-right: 52px; font-weight: 700; }
+
+#app .va-play { display: grid; flex: none; place-items: center; border-radius: 50%; background: #1ed760; color: #000; box-shadow: 0 8px 8px #0000004d; }
+#app .va-play:hover:enabled { background: #3be477; scale: 1.04; }
+#app .va-tile-play, #app .va-card-play { position: absolute; opacity: 0; transition: opacity 0.2s, translate 0.2s; }
+#app .va-tile-play { top: 10px; right: 10px; width: 40px; height: 40px; }
+#app .va-tile:is(:hover, :focus-within) .va-tile-play { opacity: 1; }
+
+#app .va-section { margin-top: 28px; }
+#app .va-section-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+#app .va-section h2 { overflow: hidden; font-size: 18px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+#app .va-arrows { display: flex; gap: 4px; }
+#app .va-shelf { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; }
+#app .va-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 16px 7px; }
+#app .va-card { position: relative; flex: none; border-radius: 6px; }
+#app .va-shelf .va-card { width: 172px; }
+#app .va-card:hover { background: #ffffff14; }
+#app .va-card-body { display: block; width: 100%; padding: 12px; }
+#app .va-card-body .va-cover { width: 100%; aspect-ratio: 1; margin-bottom: 10px; border-radius: 6px; box-shadow: 0 8px 24px #00000080; font-size: 40px; }
+#app .va-card-body .va-circle { border-radius: 50%; }
+#app .va-card-body .va-name { font-weight: 600; }
+#app .va-card-body .va-sub { display: -webkit-box; min-height: 35px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Over the bottom right corner of the cover, which is 12px inside the card. */
+#app .va-card-play { right: 20px; bottom: 84px; width: 48px; height: 48px; translate: 0 8px; }
+#app .va-card:is(:hover, :focus-within) .va-card-play { opacity: 1; translate: 0 0; }
+#app .va-card-play .va-icon, #app .va-play-big .va-icon { width: 22px; height: 22px; }
+
+#app .va-note { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 28px; color: #a7a7a7; }
+#app .va-filters { margin-top: 2px; }
+#app .va-filters + .va-section { margin-top: 20px; }
+
+/* ---- Playlist, album and artist ---- */
+
+#app .va-hero { display: flex; align-items: flex-end; gap: 24px; }
+#app .va-hero > .va-cover { width: 212px; height: 212px; box-shadow: 0 4px 60px #00000080; font-size: 64px; }
+#app .va-hero > .va-circle { border-radius: 50%; }
+#app .va-heading { flex: 1; min-width: 0; padding-bottom: 72px; }
+#app .va-heading p { font-size: 13px; }
+#app .va-heading h1 { overflow: hidden; margin: 4px 0 8px; font-size: 56px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; white-space: nowrap; text-overflow: ellipsis; }
+#app .va-heading h1.va-medium { font-size: 40px; }
+#app .va-heading h1.va-long { display: -webkit-box; font-size: 28px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#app .va-editable { cursor: text; }
+#app .va-heading .va-rename { width: 100%; margin: 4px 0 8px; border-radius: 4px; background: #00000066; font-size: 40px; font-weight: 800; }
+#app .va-meta { color: #ffffffb3; }
+
+#app .va-actions { display: flex; align-items: center; gap: 24px; min-height: 56px; margin: 26px 0 24px; }
+#app .va-play-big { width: 56px; height: 56px; }
+#app .va-action { display: grid; place-items: center; width: 32px; height: 32px; color: #b3b3b3; }
+#app .va-action:hover { color: #fff; }
+#app .va-action .va-icon { width: 28px; height: 28px; }
+#app .va-save[aria-pressed="true"] { color: #1ed760; }
+#app .va-save[aria-pressed="true"] .va-icon { fill: currentColor; }
+#app .va-filter { display: flex; align-items: center; gap: 8px; width: 220px; height: 34px; margin-left: auto; padding: 0 10px; border-radius: 17px; background: #ffffff12; color: #a7a7a7; }
+#app .va-filter:focus-within { box-shadow: 0 0 0 1px #fff6; }
+#app .va-filter input { flex: 1; }
+
+#app .va-table { margin: 0 -8px; }
+#app .va-columns, #app .va-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 4fr) minmax(0, 3fr) 32px 48px 28px;
+  align-items: center;
+  column-gap: 14px;
+  padding: 0 16px;
+}
+#app .va-no-album :is(.va-columns, .va-row) { grid-template-columns: 28px minmax(0, 1fr) 0 32px 48px 28px; }
+#app .va-columns { position: sticky; top: 64px; z-index: 2; height: 34px; margin-bottom: 8px; border-bottom: 1px solid #ffffff1a; color: #a7a7a7; font-size: 12px; text-transform: uppercase; }
+/* Covers the rows passing under the stuck header. */
+#app .va-scrolled .va-columns { background: #121212; }
+#app .va-row { height: 56px; border-radius: 4px; color: #a7a7a7; content-visibility: auto; contain-intrinsic-size: auto 56px; }
+#app .va-row:hover, #app .va-row:focus-within { background: #ffffff1a; }
+#app .va-number { justify-self: center; font-variant-numeric: tabular-nums; }
+#app .va-row .va-number { display: grid; place-items: center; }
+#app .va-row .va-number > * { grid-area: 1 / 1; }
+#app .va-row .va-number .va-icon { width: 14px; height: 14px; color: #fff; visibility: hidden; }
+#app .va-row:hover .va-number .va-icon { visibility: visible; }
+#app .va-row:hover .va-number > :not(.va-icon) { visibility: hidden; }
+#app .va-song { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#app .va-song .va-cover { width: 40px; height: 40px; }
+#app .va-song .va-name { color: #fff; font-size: 14.5px; }
+#app .va-album { min-width: 0; }
+#app .va-link { display: block; width: fit-content !important; max-width: 100%; }
+#app .va-link:hover { color: #fff; text-decoration: underline; }
+#app .va-row:hover .va-sub { color: #fff; }
+#app .va-time { justify-self: end; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+#app .va-heart, #app .va-more { display: grid; place-items: center; width: 28px; height: 28px; color: #b3b3b3; opacity: 0; }
+#app .va-heart:hover, #app .va-more:hover { color: #fff; }
+#app .va-row:is(:hover, :focus-within) :is(.va-heart, .va-more) { opacity: 1; }
+#app .va-heart[aria-pressed="true"] { color: #1ed760; opacity: 1; }
+#app .va-heart[aria-pressed="true"] .va-icon { fill: currentColor; }
+
+#app .va-row.va-playing :is(.va-name, .va-index) { color: #1ed760; }
+#app .va-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 14px; height: 14px; visibility: hidden; }
+#app .va-bars i { width: 3px; height: 100%; background: #1ed760; transform-origin: bottom; animation: va-bounce 0.9s ease-in-out infinite alternate; }
+#app .va-bars i:nth-child(2) { animation-delay: -0.6s; }
+#app .va-bars i:nth-child(3) { animation-delay: -0.3s; }
+#app .va-row.va-sounding .va-bars { visibility: visible; }
+#app .va-row.va-sounding .va-index { visibility: hidden; }
+@keyframes va-bounce { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { #app .va-bars i { animation: none; } }
+
+/* ---- Row menu ---- */
+
+#app .va-menu { position: fixed; z-index: 5; display: flex; flex-direction: column; width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; border-radius: 4px; background: #282828; box-shadow: 0 16px 24px #0000008c; }
+#app .va-menu-item { flex: none; overflow: hidden; padding: 10px 12px; border-radius: 2px; white-space: nowrap; text-overflow: ellipsis; }
+#app .va-menu-item:hover, #app .va-menu-item:focus-visible { background: #3e3e3e; }
+
+/* ---- Narrow windows ---- */
+
+@container (max-width: 700px) {
+  #app .va-hero > .va-cover { width: 160px; height: 160px; }
+  #app .va-heading { padding-bottom: 24px; }
+  #app .va-heading h1 { font-size: 40px; }
+  #app .va-heading h1.va-medium { font-size: 30px; }
+  #app .va-columns, #app .va-row, #app .va-no-album :is(.va-columns, .va-row) { grid-template-columns: 28px minmax(0, 1fr) 32px 48px 28px; }
+  #app .va-album { display: none; }
+}
+
+/* ---- Scrollbars ---- */
+
+#app ::-webkit-scrollbar { width: 12px; }
+#app ::-webkit-scrollbar-thumb { border: solid transparent; border-width: 0 2px; background: #ffffff4d padding-box; }
+#app ::-webkit-scrollbar-thumb:hover { background-color: #ffffff80; }
+#app .va-shelf::-webkit-scrollbar { display: none; }
