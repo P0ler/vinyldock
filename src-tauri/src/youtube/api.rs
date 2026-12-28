@@ -95,7 +95,7 @@ fn post(path: &str, client: Value, agent_name: &str, mut body: Value) -> Result<
     let number = if client["clientName"] == "VISIONOS" { "101" } else { "67" };
     let version = client["clientVersion"].as_str().unwrap_or_default().to_string();
     body["context"] = json!({ "client": client });
-    let failed = |e: ureq::Error| format!("YouTube Music did not answer: {e}");
+    let failed = |e: ureq::Error| format!("YouTube Music did not answer the {path} request: {e}");
     let answer: Value = agent()
         .post(format!("{MUSIC}/youtubei/v1/{path}?prettyPrint=false"))
         .header("User-Agent", agent_name)
@@ -118,7 +118,15 @@ fn post(path: &str, client: Value, agent_name: &str, mut body: Value) -> Result<
 
 fn web(path: &str, body: Value) -> Result<Value, String> {
     let client = json!({ "clientName": "WEB_REMIX", "clientVersion": WEB_VERSION });
-    post(path, client, WEB_AGENT, body)
+    post(path, client.clone(), WEB_AGENT, body.clone()).or_else(|_| {
+        forget_visitor();
+        post(path, client, WEB_AGENT, body)
+    })
+}
+
+/// YouTube now and then turns a session away; the next request starts another.
+fn forget_visitor() {
+    VISITOR.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
 /// Every value kept under `key`, however deep, in the order written.
@@ -378,6 +386,14 @@ fn following(answer: &Value) -> Vec<Value> {
 
 /// The whole of a song's audio, as AAC in an MP4 file.
 pub fn audio(id: &str) -> Result<Vec<u8>, String> {
+    // Once more, as a new visitor, if the first try is refused.
+    fetch_audio(id).or_else(|_| {
+        forget_visitor();
+        fetch_audio(id)
+    })
+}
+
+fn fetch_audio(id: &str) -> Result<Vec<u8>, String> {
     if visitor().is_empty() {
         let _ = web("search", json!({ "query": "a", "params": SONGS }));
     }
