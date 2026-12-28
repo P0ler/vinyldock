@@ -224,8 +224,8 @@
       }
     }
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
-    shade.addColorStop(0, "rgba(6,8,18,0.04)");
-    shade.addColorStop(1, "rgba(4,5,12,0.4)");
+    shade.addColorStop(0, "rgba(6,8,18,0.38)");
+    shade.addColorStop(1, "rgba(4,5,12,0.66)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
     rim(ctx, w, h, time);
