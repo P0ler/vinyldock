@@ -24,9 +24,20 @@ Taken from the running app.
 
 The layout follows a desktop streaming player: library on the left, home and search in the middle, the player bar along the bottom. The microphone button opens lyrics, where **Classic** shows the cover beside the words and the other choices run one of the themes. This is newer than the 0.1.0 download.
 
-**Music comes from YouTube Music**, with nothing to set up: no developer key or extra program, and an account is optional. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and new playlists are stored on this PC. **Signing in** (offered when the app opens, and from the bottom of the library) shows your YouTube Music playlists; you type your password on Google's page, and the resulting cookies stay in the app's own web view on this PC until you sign out. You can also add a public playlist by pasting its link (the **+** button). This is unofficial, carries some risk to your account, against YouTube's terms of service and can stop working when YouTube changes.
+**Music comes from YouTube Music**, with nothing to set up: no developer key or extra program, and an account is optional. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and new playlists are stored on this PC. **Signing in** (offered when the app opens, and from the bottom of the library) happens in your own browser with Google, and shows your YouTube playlists through the official YouTube Data API, read-only. The sign-in is kept on this PC, encrypted for your Windows account, until you sign out. It needs the [one-time Google setup](#google-sign-in-setup) below. You can also add a public playlist by pasting its link (the **+** button). This is unofficial, carries some risk to your account, against YouTube's terms of service and can stop working when YouTube changes.
 
 Songs from other apps are still shown through Windows media controls.
+
+## Google sign-in setup
+
+Done once by whoever builds or runs the app, at [Google Cloud Console](https://console.cloud.google.com):
+
+1. Create a project and enable **YouTube Data API v3**.
+2. In **Google Auth Platform**, set up the consent screen with audience **External**, and add yourself as a test user.
+3. Under **Clients**, create a client of type **Desktop app** and download its JSON file from the confirmation box.
+4. In vinyldock press **Sign in**, then **Choose the client file**.
+
+While the app is in Google's testing mode, sign-in lasts 7 days; **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
 
 ## Run from source
 
