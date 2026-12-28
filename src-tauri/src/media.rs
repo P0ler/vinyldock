@@ -131,9 +131,39 @@ pub fn control(action: Action) -> Result<bool, String> {
     request.and_then(|op| op.get()).map_err(|e| e.to_string())
 }
 
+/// The player's own timeline position, in ticks, for a place in the song.
+fn seek_ticks(start: i64, end: i64, position_ms: i64) -> i64 {
+    let ticks = start.saturating_add(position_ms.max(0).saturating_mul(TICKS_PER_MS));
+    ticks.min(end.max(start))
+}
+
+/// Jumps within the current song. Returns whether the player accepted it.
+#[tauri::command(async)]
+pub fn seek(position_ms: i64) -> Result<bool, String> {
+    let Some(session) = current_session()? else {
+        return Ok(false);
+    };
+    session
+        .GetTimelineProperties()
+        .and_then(|timeline| {
+            let start = timeline.StartTime()?.Duration;
+            let end = timeline.EndTime()?.Duration;
+            session.TryChangePlaybackPositionAsync(seek_ticks(start, end, position_ms))
+        })
+        .and_then(|op| op.get())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::live_position;
+    use super::{live_position, seek_ticks};
+
+    #[test]
+    fn seeks_from_the_timeline_start_and_stops_at_its_end() {
+        assert_eq!(seek_ticks(50, 90_000_000, 2_000), 20_000_050);
+        assert_eq!(seek_ticks(0, 90_000_000, 60_000), 90_000_000);
+        assert_eq!(seek_ticks(0, 90_000_000, -5), 0);
+    }
 
     #[test]
     fn advances_only_while_playing() {

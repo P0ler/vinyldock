@@ -23,6 +23,53 @@ function sourceName(app) {
   return match ? match[1] : app.replace(/\.exe$/i, "");
 }
 
+// The song bar: click or drag it, or use the arrow keys, to move in the song.
+const seekBar = document.querySelector(".timeline .bar");
+let durationMs = 0;
+let positionMs = 0;
+let scrubbing = null; // Where the pointer is, 0 to 1, while dragging.
+
+for (const [name, value] of [["role", "slider"], ["tabindex", "0"], ["aria-label", "Position in song"],
+  ["aria-valuemin", "0"], ["aria-valuemax", "100"]]) {
+  seekBar.setAttribute(name, value);
+}
+
+async function seekTo(ms) {
+  if (!durationMs) return;
+  positionMs = Math.min(Math.max(ms, 0), durationMs);
+  $("fill").style.width = `${(positionMs / durationMs) * 100}%`;
+  await invoke("seek", { positionMs: Math.round(positionMs) }).catch(() => false);
+  // Players take a moment to report the new place.
+  setTimeout(refresh, 300);
+}
+
+function drag(event) {
+  const box = seekBar.getBoundingClientRect();
+  scrubbing = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1);
+  $("fill").style.width = `${scrubbing * 100}%`;
+}
+
+seekBar.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || !durationMs) return;
+  seekBar.setPointerCapture(event.pointerId);
+  drag(event);
+});
+seekBar.addEventListener("pointermove", (event) => scrubbing !== null && drag(event));
+seekBar.addEventListener("pointerup", () => {
+  if (scrubbing === null) return;
+  const target = scrubbing * durationMs;
+  scrubbing = null;
+  seekTo(target);
+});
+seekBar.addEventListener("pointercancel", () => (scrubbing = null));
+seekBar.addEventListener("keydown", (event) => {
+  const step = { ArrowLeft: -5000, ArrowRight: 5000 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  event.stopPropagation();
+  seekTo(positionMs + step);
+});
+
 function render(track) {
   window.dispatchEvent(new CustomEvent("vinyldock:track", { detail: track }));
   $("title").textContent = track?.title || "Nothing playing";
@@ -30,10 +77,14 @@ function render(track) {
     ? track.artist
     : "Play a song in Spotify, Apple Music or a browser.";
   $("source").textContent = track ? sourceName(track.app) : "";
+  durationMs = track?.durationMs ?? 0;
+  positionMs = track?.positionMs ?? 0;
   $("position").textContent = clock(track?.positionMs ?? 0);
   $("duration").textContent = clock(track?.durationMs ?? 0);
   const done = track?.durationMs ? track.positionMs / track.durationMs : 0;
-  $("fill").style.width = `${done * 100}%`;
+  if (scrubbing === null) $("fill").style.width = `${done * 100}%`;
+  seekBar.setAttribute("aria-valuenow", String(Math.round(done * 100)));
+  seekBar.setAttribute("aria-valuetext", clock(positionMs));
   $("record").classList.toggle("playing", Boolean(track?.playing));
   $("toggle").textContent = track?.playing ? "⏸" : "▶";
   buttons.forEach((button) => (button.disabled = !track));

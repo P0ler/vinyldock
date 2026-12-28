@@ -79,8 +79,9 @@ h1 { font-size: 1.35rem; }
   color: var(--muted);
 }
 
-.bar { flex: 1; height: 4px; border-radius: 2px; background: #ffffff22; overflow: hidden; }
-#fill { width: 0; height: 100%; background: var(--accent); }
+.bar { position: relative; flex: 1; height: 4px; border-radius: 2px; background: #ffffff22; cursor: pointer; touch-action: none; }
+.bar::before { content: ""; position: absolute; inset: -9px 0; } /* Easier to hit than the thin line. */
+#fill { width: 0; height: 100%; border-radius: 2px; background: var(--accent); }
 
 nav { display: flex; justify-content: center; gap: 18px; }
 

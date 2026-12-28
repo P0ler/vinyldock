@@ -115,6 +115,7 @@ fn main() {
             media::now_playing,
             media::artwork,
             media::control,
+            media::seek,
             lyrics::lyrics,
             artwork::hires_artwork,
             wave::wave_levels,
