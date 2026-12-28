@@ -71,6 +71,18 @@ fn fetch(title: &str, artist: &str, album: &str) -> Result<Option<String>, ureq:
     Ok(Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes))))
 }
 
+/// An image address as a data URL, which is all the page may show.
+pub fn data_url(url: &str) -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(8)))
+        .https_only(true)
+        .build()
+        .into();
+    let bytes = agent.get(url).call().ok()?.body_mut().read_to_vec().ok()?;
+    let mime = if bytes.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+    Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+}
+
 /// A data URL, or null when there is no certain match or no connection.
 #[tauri::command(async)]
 pub fn hires_artwork(title: String, artist: String, album: String) -> Option<String> {

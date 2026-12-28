@@ -12,6 +12,7 @@ mod media;
 mod player;
 mod system_audio;
 mod shortcuts;
+mod spotify;
 mod wallpaper;
 
 use tauri::{
@@ -99,6 +100,7 @@ fn main() {
         .setup(|app| {
             build_tray(app)?;
             shortcuts::register(app)?;
+            spotify::resume(app.handle());
             Ok(())
         })
         // Closing the window keeps the app in the tray; Quit is in the tray menu.
@@ -116,6 +118,9 @@ fn main() {
             media::artwork,
             media::control,
             media::seek,
+            spotify::spotify_connect,
+            spotify::spotify_disconnect,
+            spotify::spotify_status,
             lyrics::lyrics,
             artwork::hires_artwork,
             wave::wave_levels,
