@@ -21,6 +21,12 @@ The diagrams below show the Windows build.
 
 Building on Ubuntu needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libasound2-dev libssl-dev`.
 
+## macOS build
+
+`.github/workflows/macos.yml` builds a `.dmg` for Apple Silicon and one for Intel with GitHub Actions and uploads them as workflow artifacts; they are not in any release. Nobody has tried them on a real Mac. The app is signed only ad hoc and not notarised, so macOS blocks it until the user allows it in System Settings > Privacy & Security.
+
+The same parts stand in or are left out as in the [Linux build](#linux-build). The floating lyric pill may not be transparent. Building from source needs the Xcode command line tools and Rust.
+
 ## Modules
 
 ```mermaid
@@ -152,8 +158,8 @@ The audio callbacks do not allocate or wait for a lock. Effects on other apps ha
 |---|---|---|
 | Liked Songs, playlists, settings | The web view's local storage | None |
 | Video backdrop | The web view's IndexedDB | None |
-| Google sign-in and chosen client file | The app's config folder | The sign-in token is encrypted with Windows data protection; on Linux it is not encrypted, only readable by the user alone |
-| Spotify sign-in and matched songs | `spotify` in the app's data folder | The sign-in is encrypted on Windows, and on Linux not encrypted, only readable by the user alone; matches are plain JSON |
+| Google sign-in and chosen client file | The app's config folder | The sign-in token is encrypted with Windows data protection; on Linux and macOS it is not encrypted, only readable by the user alone |
+| Spotify sign-in and matched songs | `spotify` in the app's data folder | The sign-in is encrypted on Windows, and on Linux and macOS not encrypted, only readable by the user alone; matches are plain JSON |
 | Current song's audio | `youtube` in the app's cache folder | None |
 
 ## Release build

@@ -2,13 +2,13 @@
 
 # vinyldock
 
-**A music player for Windows, with a Linux build, with synced lyrics and animated themes.**
+**A music player for Windows, with Linux and macOS builds, with synced lyrics and animated themes.**
 
 Search and play from YouTube Music, sign in for your playlists, or bring them over from Spotify.
 Built with Rust and Tauri.
 
 [![Latest release](https://img.shields.io/github/v/release/P0ler/vinyldock)](https://github.com/P0ler/vinyldock/releases/latest)
-![Platform: Windows 10 and 11, Linux x86_64](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux%20x86__64-0078D4)
+![Platform: Windows 10 and 11, Linux x86_64, macOS](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux%20x86__64%20%7C%20macOS-0078D4)
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -30,6 +30,7 @@ Built with Rust and Tauri.
 
 - [Features](#features)
 - [Linux](#linux)
+- [macOS](#macos)
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Spotify playlists](#spotify-playlists)
@@ -87,6 +88,35 @@ cd vinyldock/src-tauri
 CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
 ```
 
+## macOS
+
+vinyldock also builds for macOS, as a `.dmg` for Apple Silicon and another for Intel. **The macOS build has not been tried by a person on a real Mac.** The features above are described for Windows.
+
+It is not in any release. The [`macos.yml` workflow](.github/workflows/macos.yml) builds it with GitHub Actions: open the repository's [Actions tab](https://github.com/P0ler/vinyldock/actions), pick a successful run of **macOS** and download the `vinyldock-macos-apple-silicon` or `vinyldock-macos-intel` artifact (GitHub asks you to be signed in).
+
+The app is signed only ad hoc and is not notarised, so macOS will block it. To allow it, try to open it once, then go to **System Settings > Privacy & Security** and choose to open it anyway.
+
+What differs on macOS:
+
+| Area | On macOS |
+|---|---|
+| Other music apps | Their playback is not read or controlled |
+| Live wallpaper | Not available |
+| Window-edge wave | Follows only vinyldock's own player |
+| Effects on other apps | Not available; Windows only |
+| Saved sign-ins | Kept in a file only your user can read, **not encrypted** |
+| Google sign-in | No client is built in; the app asks for a [client file](#google-sign-in-setup) |
+| Floating lyric pill | May not be transparent |
+
+To build from source, install the Xcode command line tools and [Rust](https://rustup.rs):
+
+```bash
+xcode-select --install
+git clone https://github.com/P0ler/vinyldock.git
+cd vinyldock/src-tauri
+CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
+```
+
 ## Screenshots
 
 Press the microphone on the player bar, then pick a look along the top.
@@ -117,7 +147,7 @@ GPU percentages move with the card's clock speed, so read them as a rough guide.
 
 ## Quick start
 
-These steps are for Windows; for Linux see [Linux](#linux).
+These steps are for Windows; for the other builds see [Linux](#linux) and [macOS](#macos).
 
 ### Run the release
 
@@ -299,7 +329,7 @@ vinyldock uses YouTube Music's unofficial web interface, which can change at any
 It stays in the tray. Use **Quit** in the tray menu to exit.
 
 **Does it run on macOS or Linux?**
-Not on macOS. There is a [Linux build](#linux) with fewer features, which nobody has tried on a real Linux desktop yet.
+There are [Linux](#linux) and [macOS](#macos) builds with fewer features, which nobody has tried on a real Linux desktop or a real Mac yet.
 
 ## Privacy
 
@@ -307,10 +337,10 @@ vinyldock has no server of its own and no analytics code. It does send data to o
 
 - Searches, browsing and the songs you play are requested from YouTube Music, and cover pictures are loaded from Google's image servers.
 - The title, artist, album and length of the current song, including one playing in another app, go to [LRCLIB](https://lrclib.net) for lyrics. The iTunes Search API receives the title and artist for large cover art.
-- If you sign in to Google, your playlists are read from Google. The sign-in is stored on your PC until you sign out: encrypted for your Windows account on Windows, and on Linux in a file only your user can read, not encrypted.
+- If you sign in to Google, your playlists are read from Google. The sign-in is stored on your PC until you sign out: encrypted for your Windows account on Windows, and on Linux and macOS in a file only your user can read, not encrypted.
 - If you sign in to Spotify, your playlist names and songs are read from Spotify. The sign-in is stored the same way. The list of matched songs is kept unencrypted. Signing out deletes both.
 - Copying a Spotify playlist by link requests its public page from Spotify.
-- On Windows, the animated window edges listen to your PC's sound output while on screen; none of it is saved or sent. On Linux they follow only vinyldock's own player.
+- On Windows, the animated window edges listen to your PC's sound output while on screen; none of it is saved or sent. On Linux and macOS they follow only vinyldock's own player.
 
 Report security problems as described in [SECURITY.md](SECURITY.md).
 
