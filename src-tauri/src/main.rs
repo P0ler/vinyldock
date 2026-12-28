@@ -5,6 +5,8 @@
 mod dsp;
 mod lyrics;
 mod media;
+mod shortcuts;
+mod wallpaper;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -13,6 +15,8 @@ use tauri::{
 };
 
 fn show_window(app: &AppHandle) {
+    // Showing the window would break the wallpaper attachment, so leave it first.
+    let _ = wallpaper::set_wallpaper(app.clone(), false);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -40,7 +44,9 @@ fn set_pill(app: AppHandle, visible: bool) -> Result<(), String> {
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show vinyldock", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    // Behind the desktop icons the window gets no mouse input, so the switch lives here.
+    let live = MenuItem::with_id(app, "wallpaper", "Live wallpaper on/off", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &live, &quit])?;
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("vinyldock")
@@ -48,7 +54,16 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_window(app),
-            "quit" => app.exit(0),
+            "wallpaper" => {
+                let enable = !wallpaper::is_active();
+                if let Err(error) = wallpaper::set_wallpaper(app.clone(), enable) {
+                    eprintln!("live wallpaper failed: {error}");
+                }
+            }
+            "quit" => {
+                let _ = wallpaper::set_wallpaper(app.clone(), false);
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -72,7 +87,11 @@ fn main() {
     tauri::Builder::default()
         // Starting the app again brings back the window that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
-        .setup(|app| Ok(build_tray(app)?))
+        .setup(|app| {
+            build_tray(app)?;
+            shortcuts::register(app)?;
+            Ok(())
+        })
         // Closing the window keeps the app in the tray; Quit is in the tray menu.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -85,7 +104,9 @@ fn main() {
             media::artwork,
             media::control,
             lyrics::lyrics,
-            set_pill
+            set_pill,
+            shortcuts::toggle_fullscreen,
+            wallpaper::set_wallpaper
         ])
         .run(tauri::generate_context!())
         .expect("failed to start vinyldock");

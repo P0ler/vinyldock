@@ -38,7 +38,7 @@ body[data-theme="cinema"] {
   nav #toggle { background: #ffffff1a; }
 
   #vd-open { top: 18px; right: 28px; padding: 3px 10px; border-radius: 999px; font-size: 0.68rem; background: #ffffff12; border-color: #ffffff1f; }
-  #studio-open, .studio-open, #share-open, .share-open { display: none; }
+  #st-open, #vd-share-open { display: none; }
 
   .vd-side {
     display: grid;
