@@ -1,17 +1,19 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[allow(dead_code)] // Not played through yet; that is the rest of stage 5.
+#[allow(dead_code)] // Some processor settings are not exposed by the player yet.
 mod dsp;
+mod files;
 mod lyrics;
 mod media;
+mod player;
 mod shortcuts;
 mod wallpaper;
 
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent,
 };
 
 fn show_window(app: &AppHandle) {
@@ -87,6 +89,8 @@ fn main() {
     tauri::Builder::default()
         // Starting the app again brings back the window that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(player::Player::new())
         .setup(|app| {
             build_tray(app)?;
             shortcuts::register(app)?;
@@ -97,6 +101,9 @@ fn main() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
+                if window.label() == "pill" {
+                    let _ = window.emit("pill-hidden", ()); // The page keeps the button state.
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -105,6 +112,29 @@ fn main() {
             media::control,
             lyrics::lyrics,
             set_pill,
+            files::pick_files,
+            player::commands::player_load,
+            player::commands::player_enqueue,
+            player::commands::player_remove,
+            player::commands::player_clear,
+            player::commands::player_jump,
+            player::commands::player_next,
+            player::commands::player_previous,
+            player::commands::player_play,
+            player::commands::player_pause,
+            player::commands::player_toggle,
+            player::commands::player_seek,
+            player::commands::player_status,
+            player::commands::player_spectrum,
+            player::commands::player_set_speed,
+            player::commands::player_set_volume,
+            player::commands::player_set_eq,
+            player::commands::player_set_vocal,
+            player::commands::player_set_spatial,
+            player::commands::player_set_crossfeed,
+            player::commands::player_set_reverb,
+            player::commands::player_set_compressor,
+            player::commands::player_set_ambient,
             shortcuts::toggle_fullscreen,
             wallpaper::set_wallpaper
         ])
