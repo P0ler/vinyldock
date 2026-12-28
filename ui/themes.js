@@ -51,27 +51,60 @@
     return element("section", {}, element("h2", { textContent: title }), element("div", { className: "vd-grid" }, ...buttons));
   }
 
+  // A small drawing of each theme, 160 by 90.
+  const lines = (d, stroke, width, more = "") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" ${more}/>`;
+  const fill = (color) => `<rect width="160" height="90" fill="${color}"/>`;
+  const PREVIEWS = {
+    cinema: fill("#0d0b12") + lines("M34 38h92", "#fff", 8) + lines("M50 54h38", "#fff", 8) + lines("M96 54h14", "#ffffff55", 8),
+    stardust: fill("#241a2a") + lines("M22 20h0M48 66h0M70 14h0M120 24h0M136 62h0M100 72h0M18 52h0M144 36h0", "#fff", 2.5) +
+      lines("M56 46h48", "#fff", 11) + lines("M66 26h28", "#ffffff66", 6),
+    constellation: fill("#101a3c") + lines("M26 62L58 34L96 56L134 26", "#cfe0ff", 1.2) +
+      lines("M26 62h0M58 34h0M96 56h0M134 26h0", "#fff", 5) + lines("M42 22h20M102 70h22", "#fff", 6),
+    kinetic: fill("#5a2c14") + lines("M42 50h70", "#f26a1b", 22, 'transform="translate(-4 4)"') + lines("M42 50h70", "#f6f4f1", 22) +
+      lines("M60 24h30", "#8a3f1c", 11),
+    matte: fill("#31343f") + lines("M30 8l-5 16M118 14l-5 16M142 48l-5 16M54 62l-5 16M88 2l-3 10", "#ffffff33", 1.5) +
+      lines("M40 46h80", "#ffffffcc", 8) + lines("M58 61h44", "#ffffff44", 5) + lines("M22 40h0M134 30h0M78 74h0M106 22h0", "#ffffff88", 4),
+  };
+
+  function card([id, label]) {
+    const button = choice("", () => apply({ theme: id }), () => look.theme === id);
+    button.classList.add("vd-card");
+    const art = element("span", { className: "vd-art" });
+    art.setAttribute("aria-hidden", "true");
+    // Fixed markup from the table above.
+    art.innerHTML = `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice">${PREVIEWS[id]}</svg>`;
+    button.append(art, element("span", { className: "vd-name", textContent: label }));
+    return button;
+  }
+
   const open = element("button", { id: "vd-open", type: "button", textContent: "Themes" });
+  const close = element("button", { type: "button", className: "vd-close", textContent: "✕", title: "Close" });
+  close.setAttribute("aria-label", "Close");
+  close.addEventListener("click", () => showPanel(false));
   const panel = element(
     "div",
     { id: "vd-panel", hidden: true },
-    group("Themes", THEMES.map(([id, label]) =>
-      choice(label, () => apply({ theme: id }), () => look.theme === id))),
-    choice("Close", () => showPanel(false))
+    element("section", {},
+      element("header", {}, element("h2", { textContent: "Themes" }), close),
+      element("div", { className: "vd-grid" }, ...THEMES.map(card))),
   );
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Themes");
   open.setAttribute("aria-expanded", "false");
   document.body.append(open, panel);
 
-  function showPanel(show) {
+  function showPanel(show, refocus = true) {
     panel.hidden = !show;
     open.setAttribute("aria-expanded", String(show));
-    if (!show) open.focus();
+    if (!show && refocus) open.focus();
   }
   open.addEventListener("click", () => showPanel(panel.hidden));
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !panel.hidden) showPanel(false);
+  });
+  // A click anywhere else puts the picker away.
+  window.addEventListener("pointerdown", (event) => {
+    if (!panel.hidden && !panel.contains(event.target) && !open.contains(event.target)) showPanel(false, false);
   });
 
   function apply(change) {

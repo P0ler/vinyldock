@@ -54,7 +54,7 @@
   const section = document.createElement("section");
   section.append(heading, grid, input, status);
   // The panel ends with its Close button.
-  panel.insertBefore(section, panel.lastElementChild);
+  panel.append(section);
 
   // ---- Playback ----
 
