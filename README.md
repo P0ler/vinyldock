@@ -2,7 +2,7 @@
 
 Now-playing themes, synced lyrics and audio effects for Windows. Built with Tauri and Rust.
 
-> **Work in progress.** Today the app shows the current song with playback buttons, synced lyrics, a floating lyric pill and visual themes. Audio effects, the local player and live wallpaper are not connected yet.
+> **Work in progress.** The app shows the current song with synced lyrics, a floating lyric pill, visual themes, share cards, and a local MP3/FLAC player with effects. Live wallpaper and the local player have not been tried by hand. Effects on other apps are not built yet.
 
 ## Run it
 

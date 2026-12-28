@@ -21,4 +21,4 @@ A Windows app that matches the features of [Repi](https://repi-app.pages.dev/), 
 
 ## Current state
 
-Stages 1 to 3 are largely built: now playing, synced lyrics, floating pill and themes. Audio processing code is tested but not connected to playback. Playback buttons, tray menu, pill and most themes have not been checked by hand.
+Built: now playing, synced lyrics, floating pill, themes including Cinematic Glass and Kinetic Stardust, shortcuts, share cards, live wallpaper, and a local MP3/FLAC player with effects. Not tried by hand: playback buttons, tray menu, pill, shortcuts, sharing, wallpaper and the player. Not connected: romanized lyrics. Not written: effects on other apps (stage 6), headphone presets, video backdrops, translation, installer. Word timing is estimated, because the lyrics source times whole lines.
