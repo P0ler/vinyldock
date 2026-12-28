@@ -73,9 +73,26 @@
     panel.scrollTop = 0;
   }
 
+  // Some songs have words but no timings. They are spread over the song by
+  // length, leaving a little before and after, so the themes have lines to draw.
+  function estimate(plain, durationMs) {
+    const weight = ({ text }) => (text.trim() ? text.trim().length + 12 : 8);
+    const total = plain.reduce((sum, line) => sum + weight(line), 0);
+    const start = Math.min(durationMs * 0.08, 15000);
+    const span = durationMs * 0.95 - start;
+    let before = 0;
+    return plain.map((line) => {
+      const timeMs = Math.round(start + (span * before) / total);
+      before += weight(line);
+      return { ...line, timeMs };
+    });
+  }
+
   function showLyrics(result) {
     const all = result?.lines ?? [];
-    const timed = result?.synced ? all.filter((line) => line.timeMs != null) : [];
+    let timed = result?.synced ? all.filter((line) => line.timeMs != null) : [];
+    const guessed = !timed.length && track?.durationMs > 0 && all.some((line) => line.text.trim());
+    if (guessed) timed = estimate(all, track.durationMs);
     synced = timed.length > 0;
     const shown = synced ? timed.sort((a, b) => a.timeMs - b.timeMs) : all;
     if (!shown.some((line) => line.text.trim())) {
@@ -84,7 +101,7 @@
     }
     current = -1;
     section.dataset.state = synced ? "synced" : "unsynced";
-    badge.textContent = synced ? "" : "Not synced";
+    badge.textContent = guessed ? "Estimated timing" : synced ? "" : "Not synced";
     const shift = offsets()[trackKey] ?? 0;
     lines = shown.map(({ timeMs, text: original, words: timed }) => {
       const text = readable(original);
