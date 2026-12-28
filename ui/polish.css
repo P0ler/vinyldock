@@ -69,10 +69,3 @@ body[data-theme="frost"] #record::after { inset: 0; width: 100%; height: 100%; b
 body[data-theme="frost"] #art { inset: 0; width: 100%; height: 100%; border-radius: 22px; }
 body[data-theme="frost"] .spindle { display: none; }
 body[data-theme="frost"] #toggle { background: #fff; color: #151526; }
-
-/* Constellation: the sky is the display, so only the controls stay. */
-body[data-theme="constellation"] { --bg: #000; --accent: #c56bff; background: #000; }
-body[data-theme="constellation"] :is(#record, .lyrics-heading, .lyrics-badge, .lyrics-panel) { display: none; }
-body[data-theme="constellation"] main { justify-content: flex-end; }
-body[data-theme="constellation"] .lyrics { flex: none; margin-top: 10px; }
-body[data-theme="constellation"] .lyrics-toggle { margin: 0 auto; }

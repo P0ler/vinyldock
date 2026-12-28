@@ -1,0 +1,45 @@
+/* Constellation: the artwork is the screen; a small player sits below and hides. */
+body[data-theme="constellation"] {
+  --bg: #05060c;
+  --accent: #fff;
+  background: #05060c;
+  align-items: end;
+
+  main {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    grid-template-areas: "art info controls" "art bar controls";
+    align-items: center;
+    column-gap: 12px;
+    width: min(calc(100% - 32px), 400px);
+    height: auto;
+    margin: 0 0 16px;
+    padding: 8px 12px 8px 9px;
+    border: 1px solid #ffffff22;
+    border-radius: 999px;
+    background: #0008;
+    backdrop-filter: blur(18px);
+    text-align: left;
+    transition: opacity 0.4s;
+  }
+
+  #record { grid-area: art; width: 42px; margin: 0; border-radius: 11px; background: #ffffff14; box-shadow: none; animation: none; }
+  #record::after, #art { inset: 0; width: 100%; height: 100%; border-radius: 11px; }
+  .spindle, #source, .timeline span, .lyrics, #vd-edge { display: none; }
+  .info { grid-area: info; }
+  h1 { font-size: 0.8rem; }
+  #artist { margin: 0; font-size: 0.68rem; color: #ffffffb3; }
+  .timeline { grid-area: bar; margin: 5px 0 0; }
+  .bar { height: 2px; }
+  nav { grid-area: controls; gap: 0; }
+  nav button, nav #toggle { width: 28px; height: 28px; border: none; background: none; color: #fff; font-size: 0.7rem; }
+  nav #toggle { background: #ffffff24; }
+  #vd-open, #st-open, #vd-share-open { transition: opacity 0.4s; }
+}
+
+/* The "sd-idle" class is set by stardust/idle.js after the pointer rests. */
+body[data-theme="constellation"].sd-idle { cursor: none; }
+body[data-theme="constellation"].sd-idle :is(main, #vd-open, #st-open, #vd-share-open):not(:focus-visible, :has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
