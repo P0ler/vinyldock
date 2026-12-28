@@ -1,0 +1,34 @@
+name: Hand-test report
+description: You tried a feature, whether it worked or not
+labels: [help wanted]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Feature tried
+      placeholder: "Live wallpaper"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Worked
+        - Partly worked
+        - Did not work
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you did and saw
+      description: Leave out tokens, passwords and private playlist names.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: vinyldock version or commit, and Windows version
+    validations:
+      required: true

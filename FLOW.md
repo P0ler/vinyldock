@@ -1,12 +1,12 @@
 # Flow
 
-This describes the intended design. None of it is built yet.
+How data moves through the app. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has more detail and says what is untested.
 
 ## Now playing and lyrics
 
 ```mermaid
 flowchart LR
-    P[Spotify / Apple Music / browser] --> M[Windows media controls]
+    P[Spotify / Apple Music / other apps] --> M[Windows media controls]
     M --> R[Rust back end]
     R -->|track and position| U[Web front end]
     R -->|title and artist| L[LRCLIB]
@@ -28,7 +28,7 @@ flowchart LR
     G --> H[now playing, lyrics, themes]
 ```
 
-The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and new playlists are in the page's local storage. Signing in (`youtube/account.rs`) opens Google's page in the default browser and receives the answer on a local port. The token is stored encrypted and used only for the user's own playlists through the YouTube Data API; search and audio stay anonymous. Copying a Spotify playlist (`youtube/spotify.rs`) reads names from Spotify's embed page and searches YouTube Music for each.
+The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and new playlists are in the page's local storage. Signing in (`youtube/account.rs`) opens Google's page in the default browser and receives the answer on a local port. The token is stored encrypted and used only for the user's own playlists through the YouTube Data API; search and audio stay anonymous. Copying a Spotify playlist by link (`youtube/spotify.rs`) reads names from Spotify's embed page and searches YouTube Music for each. Signing in to Spotify (`spotify/`, new and not yet tried with a real account) lists the user's playlists and Liked Songs and matches their songs the same way; nothing is played from Spotify.
 
 ## Audio effects
 

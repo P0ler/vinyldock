@@ -4,31 +4,63 @@
 
 **A music player for Windows with synced lyrics and animated themes.**
 
-Search and play from YouTube Music, sign in for your playlists, or copy one over from Spotify.
-
+Search and play from YouTube Music, sign in for your playlists, or bring them over from Spotify.
 Built with Rust and Tauri.
 
-</div>
+[![Latest release](https://img.shields.io/github/v/release/P0ler/vinyldock)](https://github.com/P0ler/vinyldock/releases/latest)
+![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
+![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
+![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+
+[Download](https://github.com/P0ler/vinyldock/releases/latest) ·
+[Report a bug](https://github.com/P0ler/vinyldock/issues/new/choose) ·
+[Contribute](#contributors-wanted) ·
+[Architecture](docs/ARCHITECTURE.md)
 
 ![A playlist in vinyldock](docs/screenshots/app.jpg)
 
-> **Work in progress.** vinyldock is unofficial: it is not connected to Google, YouTube or Spotify, and the way it gets music is against YouTube's terms of service and can stop working.
+</div>
+
+> [!IMPORTANT]
+> **Work in progress.** vinyldock is unofficial: it is not connected to Google, YouTube or Spotify. The way it gets music is against YouTube's terms of service and can stop working.
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Quick start](#quick-start)
+- [Spotify playlists](#spotify-playlists)
+- [Google sign-in setup](#google-sign-in-setup)
+- [Shortcuts](#shortcuts)
+- [How it works](#how-it-works)
+- [Roadmap](#roadmap)
+- [Contributors wanted](#contributors-wanted)
+- [FAQ](#faq)
+- [Privacy](#privacy)
+- [Documentation](#documentation)
 
 ## Features
 
-| | |
-|---|---|
-| **Player** | Home, search, albums, artists, queue, shuffle and repeat. No account or developer key needed to listen. |
-| **Library** | Liked songs and your own playlists, kept on your PC. |
-| **Google sign-in** | Opens in your browser and lists the music in your YouTube playlists (read-only). Needs a [one-time setup](#google-sign-in-setup). |
-| **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. |
-| **Lyrics** | Synced lyrics, full screen, with optional romanization. Timings come from LRCLIB, or from YouTube Music when LRCLIB has none; failing both, they are estimated and can drift. |
-| **Themes** | A classic cover-and-lyrics view and five animated ones, with sound-reactive window edges. |
-| **Other music apps** | What plays in apps such as Spotify or Apple Music is shown too. Web browsers are ignored. |
+| Feature | What it does | State |
+|---|---|---|
+| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. No account or developer key needed to listen. | Built |
+| **Library** | Liked Songs and your own playlists, kept on your PC. | Built |
+| **Google sign-in** | Lists the music in your YouTube playlists (read-only). Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
+| **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |
+| **Spotify sign-in** | Lists your Spotify playlists and Liked Songs, played through YouTube Music. | **New, not yet tried with a real account**; not in v0.2.0 |
+| **Lyrics** | Synced lyrics, full screen, with a **Romanize** button on the lyrics page. | Built; the button on the lyrics page is newer than v0.2.0 |
+| **Themes** | A classic cover-and-lyrics view and five animated ones, with sound-reactive window edges. | Built |
+| **Other music apps** | Shows what plays in apps such as Spotify or Apple Music. Web browsers are ignored. | Built |
+| **Lyric pill and share cards** | A floating lyric line, and a 1080×1350 picture of the current line. | Built, not tried by hand |
+| **Desktop** | Live wallpaper, video backdrop, global shortcuts, tray icon. | Built, not tried by hand |
+| **Local player** | MP3 and FLAC with a 10-band equalizer, speed, vocal reduction, spatial modes, reverb and ambient sounds. | Built, not tried by hand |
+| **Effects on other apps** | Effects through a virtual audio cable that you install yourself. | Built, never run on a real audio stream |
+| **Installer** | NSIS setup program. | Configured, never built |
+| **Headphone presets, translated lyrics** | | Planned, not written |
 
-Also included, but not yet tried by hand: a floating lyric pill, share cards, live wallpaper, video backdrops, a local MP3/FLAC player with effects, and effects on other apps through a virtual audio cable.
-
-## Lyrics and themes
+## Screenshots
 
 Press the microphone on the player bar, then pick a look along the top.
 
@@ -42,15 +74,17 @@ Press the microphone on the player bar, then pick a look along the top.
 | **Matte Glass** | |
 | ![Matte Glass](docs/screenshots/matte.jpg) | |
 
-## Get it
+## Quick start
 
-Get `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest) and run it; there is nothing to install. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**. Google sign-in is built in, but works only for accounts its owner has allowed while the Google project is in testing.
+### Run the release
 
-To run from source instead:
+1. Download `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest).
+2. Run it; there is nothing to install.
+3. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
 
-```powershell
-.\scripts\dev.ps1
-```
+Google sign-in is built into the release, but works only for accounts its owner has allowed while the Google project is in testing.
+
+### Run from source
 
 You need:
 
@@ -58,15 +92,28 @@ You need:
 - [Rust](https://rustup.rs) with the MSVC toolchain
 - Visual Studio 2022 Build Tools with the C++ workload
 
-Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
+```powershell
+git clone https://github.com/P0ler/vinyldock.git
+cd vinyldock
+.\scripts\dev.ps1         # run the app
+.\scripts\dev.ps1 test    # run the tests
+```
 
-## Copying a Spotify playlist
+Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
 
-Press **+** in the library, choose **Add from a link** and paste a public Spotify playlist link. vinyldock reads the song names from Spotify's embed page, with no Spotify account, finds each one on YouTube Music and saves the list on your PC.
+## Spotify playlists
 
-- A song can come out as another version, or not be found.
-- That page gives only the first songs of a long playlist (50 in the one tried).
-- It takes a link; it cannot list the playlists of a username.
+Music is never played from Spotify. vinyldock reads names, then looks each song up on YouTube Music, so a song can come out as another version or not be found.
+
+### Sign in (new, untested with a real account)
+
+Press **Sign in to Spotify** under your library and finish in your browser. Your playlists and Liked Songs are listed; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
+
+This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It only reads your library.
+
+### Copy a public playlist by link
+
+Press **+** in the library, choose **Add from a link** and paste a public Spotify playlist link. No Spotify account is needed; the names come from Spotify's embed page, which gives only the first songs of a long playlist (50 in the one tried).
 
 ## Google sign-in setup
 
@@ -77,7 +124,7 @@ Done once by whoever builds the app, at [Google Cloud Console](https://console.c
 3. Under **Clients**, create a client of type **Desktop app** and download its JSON file from the confirmation box.
 4. In vinyldock press **Sign in**, then **Choose the client file**.
 
-While the Google project is in testing mode, only test users can sign in and it lasts 7 days. **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
+While the Google project is in testing mode, only test users can sign in, and a sign-in lasts 7 days. **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
 
 Only videos YouTube files under Music are listed, and a playlist with none is left out. Liking a song in vinyldock does not change your YouTube account.
 
@@ -93,20 +140,150 @@ Only videos YouTube files under Music are listed, and a playlist with none is le
 
 In the window: **Space** play or pause, **Left / Right** previous or next, **F** full screen, **[** and **]** move the lyrics earlier or later.
 
+## How it works
+
+The web front end only draws and sends commands. Rust does the network requests, Windows APIs and audio processing.
+
+```mermaid
+flowchart LR
+    UI["Web front end (ui/)"] <-->|"Tauri commands and events"| Core["Rust back end (src-tauri/)"]
+    Core --> YT["YouTube Music"]
+    Core --> LY["LRCLIB and iTunes Search"]
+    Core --> AC["Google and Spotify sign-in"]
+    Core <--> WIN["Windows media controls"]
+    YT -->|"one song's audio"| PL["Local player"]
+    PL --> DSP["Effects (dsp/)"]
+    CABLE["Virtual audio cable"] --> DSP
+    DSP --> OUT["Headphones or speakers"]
+```
+
+Playing a song:
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant UI as Front end
+    participant R as Rust
+    participant YT as YouTube Music
+    participant L as LRCLIB
+    You->>UI: Pick a song
+    UI->>R: youtube_play
+    R->>YT: Player request, then audio in 512 KB ranges
+    YT-->>R: m4a audio
+    R->>R: Decode, apply effects, play
+    UI->>R: lyrics
+    R->>L: Title, artist, album, length
+    L-->>R: Lyrics, if it has them
+    opt No synced lyrics from LRCLIB
+        R->>YT: Ask for timed lyrics
+        YT-->>R: Line timings, if it has them
+    end
+    R-->>UI: Lines to show
+```
+
+More diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Code breakdown
+
+Lines in the source files, including comments, blank lines and tests, counted on 28 December 2026 (about 17,800 in all). The Spotify sign-in code was still changing then.
+
+```mermaid
+pie showData title Lines of code by area
+    "Front end JavaScript" : 7268
+    "Audio effects (Rust)" : 1994
+    "Effects on other apps (Rust)" : 1721
+    "Local player (Rust)" : 1659
+    "App, lyrics and Windows (Rust)" : 1654
+    "Front end CSS and HTML" : 1642
+    "YouTube Music (Rust)" : 1307
+    "Spotify sign-in (Rust)" : 532
+```
+
+## Roadmap
+
+From [PLAN.md](PLAN.md). A stage is ticked only when it is finished.
+
+| Stage | State |
+|---|---|
+| 1. Core: window, tray, current song, controls | Done; playback buttons and tray menu still to be checked by hand |
+| 2. Lyrics: synced lyrics, pill, share cards | In progress |
+| 3. Visuals: themes and edge lights | In progress |
+| 4. Desktop: live wallpaper, global shortcuts | In progress |
+| 5. Local audio and effects | In progress; headphone presets not written |
+| 6. Effects on all apps | In progress; not run on a real stream |
+| 7. Extras: video backdrops, romanized and translated lyrics, installer | In progress; translation not written |
+| 8. Spotify playback inside the app | Removed in favour of YouTube Music |
+| 9. YouTube Music player | In progress |
+
+Not planned: payments and license keys. AirPods head tracking is left out, as no supported way to do it on Windows is known.
+
+## Contributors wanted
+
+vinyldock has a lot of code that nobody has tried by hand yet, so you can help a great deal without writing any Rust.
+
+| Task | Skills | Where to look |
+|---|---|---|
+| Try the tray menu, playback buttons, lyric pill, shortcuts, share cards, wallpaper or video backdrop, and report what breaks | A Windows PC | [Hand-test report](https://github.com/P0ler/vinyldock/issues/new/choose) |
+| Run effects on other apps with a real virtual cable | Windows, headphones | `src-tauri/src/system_audio/` |
+| Try the Spotify sign-in with your own account and report wrong or missing matches | A Spotify account | `src-tauri/src/spotify/` |
+| Build the NSIS installer and check it installs and uninstalls | PowerShell | `scripts/build.ps1` |
+| Romanize Chinese characters and kanji, which are left unchanged today | JavaScript | `ui/romanize.js` |
+| Add headphone presets from AutoEq (record its license) | Rust, JavaScript | `src-tauri/src/dsp/eq.rs` |
+| Add translated lyrics (discuss first: text would leave the device) | Rust, JavaScript | `src-tauri/src/lyrics.rs` |
+| Test the live wallpaper on different Windows versions | Windows | `src-tauri/src/wallpaper.rs` |
+| Add a GitHub Actions workflow that runs the tests on Windows | GitHub Actions | `scripts/dev.ps1` |
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## FAQ
+
+**Do I need a YouTube Premium or Spotify account?**
+No account is needed to search and play. Signing in only adds your playlists.
+
+**Does it play audio from Spotify?**
+No. Only names are read from Spotify; all audio in the player comes from YouTube Music or your own files.
+
+**Why does Windows warn me about the file?**
+It is not code-signed.
+
+**Why are the lyrics out of time?**
+Timings come from LRCLIB, or from YouTube Music when LRCLIB has none. Failing both they are estimated and can drift. Press **[** or **]** to move them.
+
+**Music stopped loading. Why?**
+vinyldock uses YouTube Music's unofficial web interface, which can change at any time. Please [open an issue](https://github.com/P0ler/vinyldock/issues/new/choose).
+
+**Where did the window go when I closed it?**
+It stays in the tray. Use **Quit** in the tray menu to exit.
+
+**Does it run on macOS or Linux?**
+No. It is written for Windows.
+
 ## Privacy
 
-- Searches and the songs you play are requested from YouTube Music.
-- The song title and artist go to [LRCLIB](https://lrclib.net) for lyrics and to the iTunes Search API for large cover art.
-- If you sign in, your playlists are read from Google. The sign-in is stored on your PC, encrypted for your Windows account, until you sign out.
-- Copying a Spotify playlist requests its public page from Spotify.
+vinyldock has no server of its own and no analytics code. It does send data to other services:
+
+- Searches, browsing and the songs you play are requested from YouTube Music, and cover pictures are loaded from Google's image servers.
+- The title, artist, album and length of the current song, including one playing in another app, go to [LRCLIB](https://lrclib.net) for lyrics. The iTunes Search API receives the title and artist for large cover art.
+- If you sign in to Google, your playlists are read from Google. The sign-in is stored on your PC, encrypted for your Windows account, until you sign out.
+- If you sign in to Spotify, your playlist names and songs are read from Spotify. The sign-in is stored encrypted the same way. The list of matched songs is kept unencrypted. Signing out deletes both.
+- Copying a Spotify playlist by link requests its public page from Spotify.
 - The animated window edges listen to your PC's sound output while on screen; none of it is saved or sent.
+
+Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
 | File | Contents |
 |---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, data flows and stored data |
 | [PLAN.md](PLAN.md) | Stages and progress |
 | [CONTEXT.md](CONTEXT.md) | Goal, decisions and constraints |
 | [FLOW.md](FLOW.md) | How data moves through the app |
-| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How we treat each other |
+| [SECURITY.md](SECURITY.md) | Reporting security problems |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
+
+## License
+
+[MIT](LICENSE). By contributing, you agree that your contribution is released under the same license.
