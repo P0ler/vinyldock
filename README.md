@@ -66,7 +66,7 @@ Built with Rust and Tauri.
 
 vinyldock also builds for Linux (x86_64), as a `.deb` package and an AppImage. **The Linux build has not been tried by a person on a real Linux desktop.** The features above are described for Windows.
 
-It is not in a release yet. The [`linux.yml` workflow](.github/workflows/linux.yml) builds it with GitHub Actions: open the repository's [Actions tab](https://github.com/P0ler/vinyldock/actions), pick a successful run of **Linux** and download the `vinyldock-linux` artifact (GitHub asks you to be signed in).
+Download the `.deb` or the `.AppImage` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest). The [`linux.yml` workflow](.github/workflows/linux.yml) builds both with GitHub Actions and attaches them when a release is published.
 
 What differs on Linux:
 
@@ -92,7 +92,7 @@ CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
 
 vinyldock also builds for macOS, as a `.dmg` for Apple Silicon and another for Intel. **The macOS build has not been tried by a person on a real Mac.** The features above are described for Windows.
 
-It is not in any release. The [`macos.yml` workflow](.github/workflows/macos.yml) builds it with GitHub Actions: open the repository's [Actions tab](https://github.com/P0ler/vinyldock/actions), pick a successful run of **macOS** and download the `vinyldock-macos-apple-silicon` or `vinyldock-macos-intel` artifact (GitHub asks you to be signed in).
+Download the `.dmg` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest): the one ending in `aarch64` for Apple Silicon, or `x64` for Intel. The [`macos.yml` workflow](.github/workflows/macos.yml) builds both with GitHub Actions and attaches them when a release is published.
 
 The app is signed only ad hoc and is not notarised, so macOS will block it. To allow it, try to open it once, then go to **System Settings > Privacy & Security** and choose to open it anyway.
 

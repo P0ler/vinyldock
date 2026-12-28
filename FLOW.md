@@ -18,7 +18,7 @@ flowchart LR
     U -->|play, pause, skip| R
 ```
 
-On Linux and macOS there are no Windows media controls: only vinyldock's own song is shown and controlled, and the window-edge wave takes its levels from vinyldock's player.
+On Linux and macOS (downloads in the [latest release](https://github.com/P0ler/vinyldock/releases/latest); neither has been tried by a person on a real computer) there are no Windows media controls: only vinyldock's own song is shown and controlled, and the window-edge wave takes its levels from vinyldock's player.
 
 ## YouTube Music
 

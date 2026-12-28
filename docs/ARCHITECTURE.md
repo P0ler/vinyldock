@@ -8,7 +8,7 @@ The diagrams below show the Windows build.
 
 ## Linux build
 
-`.github/workflows/linux.yml` builds a `.deb` and an AppImage for x86_64 with GitHub Actions and uploads them as a workflow artifact; they are not yet in a release. Nobody has tried them on a real Linux desktop.
+`.github/workflows/linux.yml` builds a `.deb` and an AppImage for x86_64 with GitHub Actions and attaches them to each published release; download them from the [latest release](https://github.com/P0ler/vinyldock/releases/latest). Nobody has tried them on a real Linux desktop.
 
 | Part | On Linux |
 |---|---|
@@ -23,7 +23,7 @@ Building on Ubuntu needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-de
 
 ## macOS build
 
-`.github/workflows/macos.yml` builds a `.dmg` for Apple Silicon and one for Intel with GitHub Actions and uploads them as workflow artifacts; they are not in any release. Nobody has tried them on a real Mac. The app is signed only ad hoc and not notarised, so macOS blocks it until the user allows it in System Settings > Privacy & Security.
+`.github/workflows/macos.yml` builds a `.dmg` for Apple Silicon and one for Intel with GitHub Actions and attaches them to each published release; download them from the [latest release](https://github.com/P0ler/vinyldock/releases/latest). Nobody has tried them on a real Mac. The app is signed only ad hoc and not notarised, so macOS blocks it until the user allows it in System Settings > Privacy & Security.
 
 The same parts stand in or are left out as in the [Linux build](#linux-build). The floating lyric pill may not be transparent. Building from source needs the Xcode command line tools and Rust.
 

@@ -13,8 +13,8 @@ The goal is feature parity with the Repi Mac app, on Windows.
 - [ ] **7. Extras:** video backdrops, romanized and translated lyrics, playlists, installer
 - [ ] **8. Spotify inside:** playback removed in favour of YouTube Music; unofficial sign-in lists playlists and plays Liked Songs through YouTube Music, confirmed with a real account
 - [ ] **9. YouTube Music player:** search, home, albums, artists, playback and local library, add-by-link and browser sign-in with account playlists built; sign-in and playlist list confirmed with a real account (Google project in testing mode); liking does not sync back; Spotify playlist copy by link built
-- [ ] **10. Linux:** x86_64 `.deb` and AppImage built by `.github/workflows/linux.yml` as a workflow artifact; not yet in a release, not tried by a person on a real Linux desktop; no other apps' playback, live wallpaper or system-audio effects
-- [ ] **11. macOS:** `.dmg` for Apple Silicon and Intel built by `.github/workflows/macos.yml` as workflow artifacts; not in any release, not tried by a person on a real Mac; signed only ad hoc, not notarised; same features left out as on Linux, and the floating lyric pill may not be transparent
+- [ ] **10. Linux:** x86_64 `.deb` and AppImage built by `.github/workflows/linux.yml`, downloadable from the [latest release](https://github.com/P0ler/vinyldock/releases/latest); not tried by a person on a real Linux desktop; no other apps' playback, live wallpaper or system-audio effects
+- [ ] **11. macOS:** `.dmg` for Apple Silicon and Intel built by `.github/workflows/macos.yml`, downloadable from the [latest release](https://github.com/P0ler/vinyldock/releases/latest); not tried by a person on a real Mac; signed only ad hoc, not notarised; same features left out as on Linux, and the floating lyric pill may not be transparent
 
 Stages 1 and 2 come first so there is something to run early.
 
