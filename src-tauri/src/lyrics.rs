@@ -182,9 +182,10 @@ fn agrees(a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64>) -> bool {
     gaps.len() >= MIN_SHARED_LINES && gaps[gaps.len() / 2].abs() <= SAME_TIMING_MS
 }
 
-/// The best record of those about the right length. Uploads are made by hand and
-/// some are seconds off, so the timing most others agree with comes first; then
-/// the closest length, preferring word timings and synced lyrics.
+/// The best record of those about the right length: synced before plain, then
+/// this recording's length before a different one. Uploads are made by hand and
+/// some are seconds off, so among those the timing most others agree with wins,
+/// then word timings and the closest length.
 /// `duration_secs` is 0 when unknown.
 fn choose<'a>(records: &[&'a Record], duration_secs: i64) -> Option<&'a Record> {
     let drift = |record: &Record| match (duration_secs > 0, record.duration) {
@@ -204,8 +205,8 @@ fn choose<'a>(records: &[&'a Record], duration_secs: i64) -> Option<&'a Record> 
             let other_recording = *drift > SAME_RECORDING_SECS;
             let key = (
                 !has_text(&record.synced_lyrics),
-                Reverse(support),
                 other_recording,
+                Reverse(support),
                 other_recording || !record.has_word_sync,
             );
             (key, *drift, *record)
@@ -318,16 +319,24 @@ pub fn lyrics(
         return Ok(hit.clone());
     }
     let mut found = fetch(&key);
+    // A failed request is not an answer, so it is asked again next time.
+    let mut complete = true;
     // For its own songs vinyldock can also ask YouTube Music, when LRCLIB has no timings.
     if !matches!(&found, Ok(Some(lyrics)) if lyrics.synced) {
         if let Some(id) = crate::youtube::playing_id(&key.0) {
-            let timed = crate::youtube::api::timed_lyrics(&id).unwrap_or_default();
+            let timed = crate::youtube::api::timed_lyrics(&id).unwrap_or_else(|_| {
+                complete = false;
+                Vec::new()
+            });
             if !timed.is_empty() {
                 found = Ok(Some(with_timings(found.ok().flatten(), timed)));
             }
         }
     }
     let found = found?;
+    if !complete {
+        return Ok(found);
+    }
     let mut entries = cache();
     if entries.len() >= MAX_CACHED_TRACKS {
         entries.clear();
@@ -398,6 +407,14 @@ mod tests {
         ];
         let all: Vec<&Record> = records.iter().collect();
         assert_eq!(choose(&all, 200).and_then(|r| r.duration), Some(203.0));
+    }
+
+    #[test]
+    fn prefers_this_recording_over_uploads_that_agree() {
+        let song = "[00:10.00] one\n[00:20.00] two\n[00:30.00] three\n[00:40.00] four\n[00:50.00] five";
+        let records = [record(180.0, song, ""), record(189.0, song, ""), record(189.0, song, "")];
+        let all: Vec<_> = records.iter().collect();
+        assert_eq!(super::choose(&all, 180).unwrap().duration, Some(180.0));
     }
 
     #[test]
