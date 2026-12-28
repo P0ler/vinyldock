@@ -20,13 +20,13 @@ Taken from the running app.
 | **Matte Glass** | |
 | ![Matte Glass](docs/screenshots/matte.jpg) | |
 
-## Play Spotify inside vinyldock
+## Library, search and lyrics
 
-New, and not yet tried with a real account. Open the theme picker, press **Connect Spotify**, sign in on Spotify's page, then pick **vinyldock** in Spotify's device list. It needs Spotify Premium. Playback uses [librespot](https://github.com/librespot-org/librespot) and signs in as Spotify's desktop client; it is unofficial and not endorsed by Spotify, so it carries some risk to your account. Disconnect removes the saved sign-in. It is not in the 0.1.0 download yet.
+The library button (top right) opens a full screen with your playlists and search; the microphone button opens full-screen lyrics. Both are new and not in the 0.1.0 download yet.
 
-## YouTube Music inside vinyldock
+**Spotify.** Press **Connect Spotify** and sign in on Spotify's page once; no developer app is needed, but Spotify Premium is. Songs play inside vinyldock, which also shows up in Spotify's device list. A playlist or search shows its first 60 songs. This uses [librespot](https://github.com/librespot-org/librespot), signs in as Spotify's desktop client and reads playlists and search from Spotify's internal addresses. It is unofficial, can stop working, and carries some risk to your account. Disconnect removes the saved sign-in.
 
-Open the theme picker, search under **YouTube Music** and click a song. It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`winget install yt-dlp`) and no account. Only the current song is kept on disk. This is unofficial and against YouTube's terms of service, and it can stop working when YouTube changes something. Your own playlists are not supported. It is not in the 0.1.0 download yet.
+**YouTube Music.** Choose it next to the search box. It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`winget install yt-dlp`) and no account, so your own YouTube playlists are not there. Only the current song is kept on disk. It is unofficial and against YouTube's terms of service.
 
 ## Run from source
 

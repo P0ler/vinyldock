@@ -28,7 +28,7 @@ flowchart LR
     F -->|play, skip, seek| E --> C
 ```
 
-While vinyldock is the player, the media commands answer from it instead of from Windows.
+While vinyldock is the player, the media commands answer from it instead of from Windows. The library screen asks librespot's session for playlists (rootlist), their songs and searches (context-resolve), and starts them through the Connect device.
 
 ## YouTube Music
 
