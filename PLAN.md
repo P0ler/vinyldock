@@ -4,7 +4,7 @@ The goal is feature parity with the Repi Mac app, on Windows.
 
 ## Stages
 
-- [ ] **1. Core:** app window, tray icon, current song, play/pause/skip (Windows media controls)
+- [x] **1. Core:** app window, tray icon, current song, play/pause/skip (Windows media controls; playback buttons and tray menu still to be checked by hand)
 - [ ] **2. Lyrics:** synced lyrics from LRCLIB, floating pill, lyric share cards (1080×1350)
 - [ ] **3. Visuals:** theme styles, edge lights, one-click vibe presets
 - [ ] **4. Desktop:** live wallpaper, global keyboard shortcuts

@@ -4,6 +4,7 @@ Read [CONTEXT.md](CONTEXT.md) and [PLAN.md](PLAN.md) before changing anything.
 
 ## Git
 
+- Commit directly to `main`. Do not create branches.
 - Commit about every 400 lines of code. Keep each commit to one topic.
 - Push after every 5 commits.
 - Do not add attribution lines to commit messages or pull request descriptions.

@@ -11,7 +11,7 @@ git clone https://github.com/P0ler/vinyldock.git
 ## Making a change
 
 1. Check [PLAN.md](PLAN.md) for the current stage.
-2. Create a branch.
+2. Outside contributors: fork the repository. Maintainers commit to `main`.
 3. Keep commits small: one topic, about 400 lines of code at most.
 4. Run the app and check your change.
 5. Open a pull request that says what changed and how you tested it.

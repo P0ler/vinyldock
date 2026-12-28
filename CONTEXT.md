@@ -21,4 +21,4 @@ A Windows app that matches the features of [Repi](https://repi-app.pages.dev/), 
 
 ## Current state
 
-Documentation only. No app code yet.
+Stage 1 is built: the app shows the current song, cover art and position. The playback buttons and tray menu have not been checked by hand.

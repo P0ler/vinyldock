@@ -2,7 +2,15 @@
 
 Now-playing themes, synced lyrics and audio effects for Windows. Built with Tauri and Rust.
 
-> **Work in progress.** No app code exists yet. The features below are planned.
+> **Work in progress.** Today the app shows the current song with its cover art and playback buttons. The other features below are planned.
+
+## Run it
+
+```powershell
+.\scripts\dev.ps1
+```
+
+Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
 
 ## Planned features
 
@@ -19,10 +27,7 @@ See [PLAN.md](PLAN.md) for the stages and the limits.
 - Windows 10 or 11
 - [Rust](https://rustup.rs) with the MSVC toolchain
 - Visual Studio 2022 Build Tools with the C++ workload
-- [Node.js](https://nodejs.org)
 - WebView2 runtime (included with Windows 11)
-
-Run instructions will be added with the first app code.
 
 ## Privacy
 
