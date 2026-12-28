@@ -13,6 +13,7 @@
   let heard = new Array(BANDS).fill(0);
   let asking = false;
   let frame = 0;
+  let rest = 0; // The timer that listens while nothing is heard.
 
   const wanted = () => !document.hidden && !reduced.matches;
 
@@ -212,15 +213,34 @@
       ctx.restore();
     }
     ctx.globalAlpha = 1;
-    frame = requestAnimationFrame(draw);
+    // In silence the edge stands still, so the picture just drawn stays and only
+    // the sound is listened for. Redrawing it at every refresh costs a lot.
+    if (heard.some((level) => level > 0) || levels.some((level) => level > 0.004)) {
+      frame = requestAnimationFrame(draw);
+    } else {
+      rest = setTimeout(listen, 200);
+    }
   }
 
-  // Restart after a change of choice or visibility; one extra frame clears it.
+  async function listen() {
+    await ask();
+    if (heard.some((level) => level > 0) || !wanted()) wake();
+    else if (!frame) {
+      clearTimeout(rest);
+      rest = setTimeout(listen, 200);
+    }
+  }
+
+  // Restart after a change of choice, size, cover or visibility; one extra frame
+  // clears it.
   function wake() {
+    clearTimeout(rest);
     if (!frame) frame = requestAnimationFrame(draw);
   }
   new MutationObserver(wake).observe(document.body, { attributeFilter: ["data-theme"] });
   document.addEventListener("visibilitychange", wake);
   reduced.addEventListener("change", wake);
+  window.addEventListener("resize", wake);
+  art.addEventListener("load", wake); // pick() has its new colours by now.
   wake();
 })();

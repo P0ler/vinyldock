@@ -84,6 +84,8 @@ Measured on version 0.3.0, over 30 seconds each, on one laptop (Ryzen 9 8940HX, 
 | Constellation theme, 1200×780 window | 3.8% | 208 MB | 22% |
 | Constellation theme, full screen | 3.0% | 230 MB | 53% |
 
+Since 0.3.0 the window edge rests when there is no sound: built from source, the idle home page now takes 0.6% CPU and 139 MB.
+
 GPU percentages move with the card's clock speed, so read them as a rough guide. Other PCs will differ.
 
 ## Quick start
