@@ -101,6 +101,9 @@ impl Renderer {
             limiter: Limiter::new(fs, 5.0),
         };
         r.refresh();
+        // Start at the set volume and preamp instead of gliding down to them.
+        r.volume = r.settings.volume;
+        r.eq.reset();
         r
     }
 
@@ -125,7 +128,9 @@ impl Renderer {
         self.vocal.set_amount(new.vocal.amount);
         let s = new.spatial;
         // Setting the azimuth again would jump an orbit back to its start.
-        if first || s.azimuth != old.spatial.azimuth {
+        // Also when an orbit stops, so the sound returns to the chosen side.
+        let stopped = s.orbit == 0.0 && old.spatial.orbit != 0.0;
+        if first || stopped || s.azimuth != old.spatial.azimuth {
             self.spatial.set_azimuth(s.azimuth);
         }
         if first || s != old.spatial {

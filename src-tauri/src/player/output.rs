@@ -2,6 +2,7 @@
 
 use super::render::Renderer;
 use super::shared::Shared;
+use crate::system_audio::devices::describe;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 use std::sync::atomic::Ordering::Relaxed;
@@ -15,6 +16,12 @@ pub type Handle = Box<dyn std::any::Any>;
 
 pub fn open(shared: Arc<Shared>) -> Result<Handle, String> {
     let device = cpal::default_host().default_output_device().ok_or("no audio output device")?;
+    // Playing into a virtual cable would be silent, or processed twice.
+    if describe(&device, None).is_some_and(|d| d.is_cable) {
+        return Err("Windows' default output is a virtual cable. Make your headphones or speakers \
+                    the default, and pick the cable only for Spotify in the volume mixer."
+            .into());
+    }
     let supported = device.default_output_config().map_err(|e| format!("audio device: {e}"))?;
     let format = supported.sample_format();
     let config: StreamConfig = supported.config();
