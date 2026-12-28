@@ -129,6 +129,7 @@ fn main() {
             spotify::library::spotify_tracks,
             spotify::library::spotify_search,
             spotify::library::spotify_play,
+            spotify::library::spotify_cover,
             lyrics::lyrics,
             artwork::hires_artwork,
             wave::wave_levels,

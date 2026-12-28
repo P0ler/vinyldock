@@ -160,6 +160,21 @@ pub async fn spotify_tracks(uri: String) -> Result<Vec<Song>, String> {
     Ok(songs(&session, uris).await)
 }
 
+/// The picture for a playlist that has none of its own: its first song's cover.
+#[tauri::command]
+pub async fn spotify_cover(uri: String) -> Result<String, String> {
+    let session = session()?;
+    let first = uris_in(&session, &uri).await?.into_iter().next();
+    Ok(match first {
+        Some(uri) => songs(&session, vec![uri])
+            .await
+            .pop()
+            .map(|song| song.cover)
+            .unwrap_or_default(),
+        None => String::new(),
+    })
+}
+
 /// A search as Spotify writes it in an address: words joined by `+`.
 fn search_uri(query: &str) -> String {
     let mut uri = String::from("spotify:search:");

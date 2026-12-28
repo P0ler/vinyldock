@@ -60,6 +60,9 @@
   const songCount = (count) => (count === 1 ? "1 song" : `${count} songs`);
   const isLiked = (playlist) => playlist.uri.endsWith(":collection");
 
+  // Each name keeps its own colour, for tiles and page headings.
+  const hue = (text) => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 360, 7);
+
   // A square picture, with a plain tile under it for songs that have none.
   function cover(url, liked = false) {
     const tile = element("span", { className: "br-cover", textContent: liked ? "♥" : "♪" });
@@ -172,6 +175,7 @@
         element("p", { textContent: page.source === "youtube" ? "YouTube Music" : "Spotify" }),
         element("h1", { textContent: `Results for “${page.query}”` })));
     }
+    head.style.setProperty("--hue", page.liked ? 250 : hue(page.name ?? page.query));
     const parts = [head];
 
     if (page.error) parts.push(message(page.error, () => load(page), "Try again"));
@@ -299,6 +303,7 @@
       item.addEventListener("click", () => openPlaylist(playlist));
       return element("li", {}, item);
     });
+    findCovers();
     if (libraryError) {
       const again = button("br-link", { textContent: "Try again" });
       again.addEventListener("click", loadLibrary);
@@ -306,6 +311,32 @@
     }
     library.replaceChildren(...entries);
     markLibrary();
+  }
+
+  // Most playlists come without a picture; theirs is found one at a time and
+  // put in place as it arrives.
+  async function findCovers() {
+    const connection = session;
+    const list = playlists ?? [];
+    for (const playlist of list) {
+      if (playlist.cover || playlist.looked || isLiked(playlist)) continue;
+      playlist.looked = true;
+      let url = "";
+      try {
+        url = await invoke("spotify_cover", { uri: playlist.uri });
+      } catch (error) {
+        console.warn("spotify cover failed:", error);
+      }
+      if (connection !== session) return;
+      if (!url) continue;
+      playlist.cover = url;
+      const item = [...library.querySelectorAll(".br-item")].find((it) => it.dataset.uri === playlist.uri);
+      item?.querySelector(".br-cover").replaceWith(cover(url));
+      if (page?.uri === playlist.uri) {
+        page.cover = url;
+        main.querySelector(".br-head .br-cover")?.replaceWith(cover(url));
+      }
+    }
   }
 
   function markLibrary() {
@@ -417,7 +448,11 @@
     input.focus();
   }
 
-  open.addEventListener("click", () => showView(root.hidden));
+  open.addEventListener("click", () => {
+    // One full screen at a time: leaving this one must not uncover the lyrics.
+    if (root.hidden) document.querySelector('#lv-open[aria-pressed="true"]')?.click();
+    showView(root.hidden);
+  });
   close.addEventListener("click", () => showView(false));
   disconnect.addEventListener("click", () => connect(false));
   window.addEventListener("resize", fit);
