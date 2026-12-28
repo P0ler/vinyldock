@@ -84,12 +84,16 @@ flowchart TD
 
 Word timings come from LRCLIB when a record has them; otherwise the page estimates them from the line. Lines with no timing at all are estimated too, and can drift. Romanization happens in the page (`romanize.js`) and sends nothing anywhere.
 
+The lyrics page (`lyricspage.js`) has a Romanize chip and a Full screen button (also the F key). Esc leaves full screen first; a second press closes the lyrics.
+
 ## Sign-in
 
 Both sign-ins open in the user's browser, use OAuth with PKCE and receive the answer on `127.0.0.1`. vinyldock never sees the password.
 
 - **Google** (`youtube/account.rs`): read-only access to the YouTube Data API, with an OAuth client that is built in or chosen as a file.
-- **Spotify** (`spotify/`): new and not yet tried with a real account. It signs in as Spotify's desktop client, using internal interfaces through librespot, and only reads names.
+- **Spotify** (`spotify/`): unofficial. It signs in as Spotify's desktop client, using internal interfaces through librespot, and only reads names.
+
+Both are started from the account menu (person icon, top right). The page shows Spotify likes in the same Liked Songs list as your own, after them and without repeats; they are looked up when the list is first opened or played, and are not copied into local storage.
 
 ```mermaid
 sequenceDiagram
@@ -134,3 +138,7 @@ The audio callbacks do not allocate or wait for a lock. Effects on other apps ha
 | Google sign-in and chosen client file | The app's config folder | The sign-in token is encrypted with Windows data protection |
 | Spotify sign-in and matched songs | `spotify` in the app's data folder | The sign-in is encrypted; matches are plain JSON |
 | Current song's audio | `youtube` in the app's cache folder | None |
+
+## Release build
+
+The release profile in `src-tauri/Cargo.toml` uses link-time optimization, one codegen unit, stripped symbols and `opt-level = "s"`, with `opt-level = 3` for vinyldock itself and the audio decoding crates. The exe is about 16 MB.

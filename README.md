@@ -46,11 +46,11 @@ Built with Rust and Tauri.
 | Feature | What it does | State |
 |---|---|---|
 | **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. No account or developer key needed to listen. | Built |
-| **Library** | Liked Songs and your own playlists, kept on your PC. | Built |
-| **Google sign-in** | Lists the music in your YouTube playlists (read-only). Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
+| **Library** | Liked Songs and your own playlists, kept on your PC. Spotify likes show in the same Liked Songs list. | Built |
+| **Google sign-in** | Lists the music in your YouTube playlists (read-only), from the account button at the top right. Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |
-| **Spotify sign-in** | Lists your Spotify playlists and Liked Songs, played through YouTube Music. | **New, not yet tried with a real account**; not in v0.2.0 |
-| **Lyrics** | Synced lyrics, full screen, with a **Romanize** button on the lyrics page. | Built; the button on the lyrics page is newer than v0.2.0 |
+| **Spotify sign-in** | Lists your Spotify playlists and Liked Songs, played through YouTube Music. | Built, unofficial; playlist list and Liked Songs playback tried with a real account |
+| **Lyrics** | Synced lyrics on their own page, with **Romanize** and **Full screen** buttons. | Built |
 | **Themes** | A classic cover-and-lyrics view and five animated ones, with sound-reactive window edges. | Built |
 | **Other music apps** | Shows what plays in apps such as Spotify or Apple Music. Web browsers are ignored. | Built |
 | **Lyric pill and share cards** | A floating lyric line, and a 1080×1350 picture of the current line. | Built, not tried by hand |
@@ -74,11 +74,23 @@ Press the microphone on the player bar, then pick a look along the top.
 | **Matte Glass** | |
 | ![Matte Glass](docs/screenshots/matte.jpg) | |
 
+## Resource use
+
+Measured on version 0.3.0, over 30 seconds each, on one laptop (Ryzen 9 8940HX, 32 threads; RTX 5060 Laptop GPU; 1707×1067 screen at 150% scaling). CPU is the share of the whole processor. Memory and CPU include the WebView2 processes the app starts.
+
+| State | CPU | Memory | GPU (3D) |
+|---|---|---|---|
+| Home page, nothing playing | 3.6% | 197 MB | 10% |
+| Constellation theme, 1200×780 window | 3.8% | 208 MB | 22% |
+| Constellation theme, full screen | 3.0% | 230 MB | 53% |
+
+GPU percentages move with the card's clock speed, so read them as a rough guide. Other PCs will differ.
+
 ## Quick start
 
 ### Run the release
 
-1. Download `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest).
+1. Download `vinyldock.exe` (about 16 MB) from the [latest release](https://github.com/P0ler/vinyldock/releases/latest).
 2. Run it; there is nothing to install.
 3. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
 
@@ -105,11 +117,11 @@ Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
 
 Music is never played from Spotify. vinyldock reads names, then looks each song up on YouTube Music, so a song can come out as another version or not be found.
 
-### Sign in (new)
+### Sign in
 
-Press the account button at the top, choose **Sign in to Spotify** and finish in your browser. Your playlists are listed and your Spotify likes join **Liked Songs**; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
+Press the account button (the person icon, top right), choose **Sign in to Spotify** and finish in your browser. Your playlists are listed and your Spotify likes join **Liked Songs**, after your own; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
 
-This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It only reads your library.
+This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It only reads your library, so a song liked on Spotify has to be removed there.
 
 ### Copy a public playlist by link
 
@@ -122,7 +134,7 @@ Done once by whoever builds the app, at [Google Cloud Console](https://console.c
 1. Create a project and enable **YouTube Data API v3**.
 2. In **Google Auth Platform**, set up the consent screen with audience **External**, and add yourself as a test user.
 3. Under **Clients**, create a client of type **Desktop app** and download its JSON file from the confirmation box.
-4. In vinyldock press **Sign in**, then **Choose the client file**.
+4. In vinyldock press the account button (top right), choose **Sign in to Google**, then **Choose the client file**.
 
 While the Google project is in testing mode, only test users can sign in, and a sign-in lasts 7 days. **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
 
@@ -138,7 +150,7 @@ Only videos YouTube files under Music are listed, and a playlist with none is le
 | Ctrl+Alt+Shift+L | Lyric pill |
 | Ctrl+Alt+Shift+T | Next theme |
 
-In the window: **Space** play or pause, **Left / Right** previous or next, **F** full screen, **[** and **]** move the lyrics earlier or later.
+In the window: **Space** play or pause, **Left / Right** previous or next, **F** full screen, **Esc** leave full screen (on the lyrics page, a second press closes the lyrics), **[** and **]** move the lyrics earlier or later.
 
 ## How it works
 
@@ -185,16 +197,16 @@ More diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Code breakdown
 
-Lines in the source files, including comments, blank lines and tests, counted on 28 December 2026 (about 17,800 in all). The Spotify sign-in code was still changing then.
+Lines in the source files, including comments, blank lines and tests, counted on 28 December 2026 (about 17,800 in all).
 
 ```mermaid
 pie showData title Lines of code by area
-    "Front end JavaScript" : 7268
+    "Front end JavaScript" : 7338
     "Audio effects (Rust)" : 1994
     "Effects on other apps (Rust)" : 1721
     "Local player (Rust)" : 1659
-    "App, lyrics and Windows (Rust)" : 1654
-    "Front end CSS and HTML" : 1642
+    "App, lyrics and Windows (Rust)" : 1658
+    "Front end CSS and HTML" : 1640
     "YouTube Music (Rust)" : 1307
     "Spotify sign-in (Rust)" : 532
 ```
