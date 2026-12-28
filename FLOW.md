@@ -16,30 +16,19 @@ flowchart LR
     U -->|play, pause, skip| R
 ```
 
-## Playing Spotify inside
-
-```mermaid
-flowchart LR
-    A[Spotify app: pick vinyldock] --> B[Spotify servers]
-    B --> C[librespot in Rust]
-    C --> D[cpal output]
-    C -->|song, position, cover| E[media commands]
-    E --> F[page]
-    F -->|play, skip, seek| E --> C
-```
-
-While vinyldock is the player, the media commands answer from it instead of from Windows. The library screen asks librespot's session for playlists (rootlist), their songs and searches (context-resolve), and starts them through the Connect device.
-
 ## YouTube Music
 
 ```mermaid
 flowchart LR
-    A[search box] --> B[yt-dlp]
-    B --> C[results]
-    C -->|pick a song| D[yt-dlp fetches m4a into cache]
-    D --> E[local player and effects]
-    E --> F[media commands answer from it]
+    A[home, search, pages] --> B[youtube/api.rs]
+    B -->|WEB_REMIX requests| C[YouTube Music]
+    D[pick a song] --> E[player request, visionOS client]
+    E -->|m4a in 512 KB ranges| F[cache file]
+    F --> G[local player and effects]
+    G --> H[now playing, lyrics, themes]
 ```
+
+The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and playlists are in the page's local storage.
 
 ## Audio effects
 

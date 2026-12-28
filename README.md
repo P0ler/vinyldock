@@ -20,13 +20,13 @@ Taken from the running app.
 | **Matte Glass** | |
 | ![Matte Glass](docs/screenshots/matte.jpg) | |
 
-## Library, search and lyrics
+## The app
 
-The library button (top right) opens a full screen with your playlists and search; the microphone button opens full-screen lyrics. Both are new and not in the 0.1.0 download yet.
+The layout follows a desktop streaming player: library on the left, home and search in the middle, the player bar along the bottom. The microphone button opens lyrics, where **Classic** shows the cover beside the words and the other choices run one of the themes. This is newer than the 0.1.0 download.
 
-**Spotify.** Press **Connect Spotify** and sign in on Spotify's page once; no developer app is needed, but Spotify Premium is. Songs play inside vinyldock, which also shows up in Spotify's device list. A playlist or search shows up to 1000 songs. This uses [librespot](https://github.com/librespot-org/librespot), signs in as Spotify's desktop client and reads playlists and search from Spotify's internal addresses. It is unofficial, can stop working, and carries some risk to your account. Disconnect removes the saved sign-in.
+**Music comes from YouTube Music**, with nothing to set up: no account, developer key or extra program. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and playlists are stored on this PC, not in a Google account. This is unofficial, against YouTube's terms of service and can stop working when YouTube changes.
 
-**YouTube Music.** Choose it next to the search box. It needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`winget install yt-dlp`) and no account, so your own YouTube playlists are not there. Only the current song is kept on disk. It is unofficial and against YouTube's terms of service.
+Songs from other apps are still shown through Windows media controls.
 
 ## Run from source
 
@@ -38,7 +38,7 @@ Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%
 
 ## Planned features
 
-- Shows the current song from Spotify, Apple Music or a browser, with playback controls
+- Plays YouTube Music, and shows the current song from other apps, with playback controls
 - Synced lyrics, a floating lyric pill and shareable lyric cards
 - Five visual themes (Cinematic Glass, Kinetic Stardust, Constellation, Kinetic Stage, Matte Glass) and live wallpaper
 - Local FLAC/MP3 player with EQ, spatial modes, speed controls and ambient sounds
