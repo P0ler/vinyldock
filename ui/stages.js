@@ -3,6 +3,7 @@
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const GLIDE_MS = 480;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, nextText, startMs, endMs, positionMs, playing }
   let receivedAt = 0;
   let title = "";
@@ -23,6 +24,7 @@
   let sungText = "";
   let changedAt = 0;
   function progress() {
+    if (reduced.matches) return 1; // A still picture shows the whole line lit.
     const text = currentText();
     if (text !== sungText) {
       sungText = text;
@@ -144,7 +146,7 @@
 
   function bigLyrics(ctx, w, h, matte) {
     const done = progress();
-    const enter = ease((performance.now() - changedAt) / GLIDE_MS);
+    const enter = reduced.matches ? 1 : ease((performance.now() - changedAt) / GLIDE_MS);
     const size = Math.max(26, Math.min(w * 0.05, 72));
     ctx.font = `800 ${size}px ${FONT}`;
     ctx.textAlign = "left";
@@ -257,7 +259,9 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    kineticWords(ctx, w, centre, done, time);
+    // Word by word needs animation, so reduced motion gets the whole line.
+    if (reduced.matches) bigLyrics(ctx, w, h, false);
+    else kineticWords(ctx, w, centre, done, time);
   }
 
   let wordKey = "";

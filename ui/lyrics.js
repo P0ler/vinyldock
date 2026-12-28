@@ -2,7 +2,7 @@
 // asks Rust for lyrics and tells the pill window which line is being sung.
 (() => {
   const { invoke } = window.__TAURI__.core;
-  const { emit } = window.__TAURI__.event;
+  const { emit, listen } = window.__TAURI__.event;
 
   const TICK_MS = 200;
   const RESEND_MS = 1000; // A pill shown a moment ago fills within this time.
@@ -116,10 +116,10 @@
     return index;
   }
 
-  function scrollToCurrent() {
+  function scrollToCurrent(jump = false) {
     const node = lines[current]?.node;
     const top = node ? node.offsetTop - (panel.clientHeight - node.offsetHeight) / 2 : 0;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smooth = !jump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     panel.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
   }
 
@@ -197,14 +197,29 @@
     panel.addEventListener(type, () => (scrolledAt = performance.now()), { passive: true });
   }
 
+  // Themes and short windows hide the panel, and a hidden panel cannot scroll.
+  let panelShown = false;
+  new ResizeObserver(() => {
+    const shown = panel.clientHeight > 0;
+    if (shown && !panelShown && lines[current]) scrollToCurrent(true);
+    panelShown = shown;
+  }).observe(panel);
+
+  function markPill(visible) {
+    pillVisible = visible;
+    pillButton.textContent = visible ? "Hide pill" : "Show pill";
+    pillButton.setAttribute("aria-pressed", String(visible));
+  }
+
+  // The pill can also be closed from its own window, for example with Alt+F4.
+  listen("pill-hidden", () => markPill(false)).catch((error) => console.warn("pill-hidden listen failed:", error));
+
   pillButton.addEventListener("click", async () => {
     const visible = !pillVisible;
     pillButton.disabled = true;
     try {
       await invoke("set_pill", { visible });
-      pillVisible = visible;
-      pillButton.textContent = visible ? "Hide pill" : "Show pill";
-      pillButton.setAttribute("aria-pressed", String(visible));
+      markPill(visible);
       sent = ""; // Send the line again straight away.
       tick();
     } catch (error) {

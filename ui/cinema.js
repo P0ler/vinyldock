@@ -6,6 +6,7 @@
   const RADIUS = 32;
   const STRIP = 34;
   const FADE_MS = 420;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, nextText, startMs, endMs, positionMs, playing }
   let lineAt = 0;
   let track = null;
@@ -154,7 +155,7 @@
 
   // How many letters have been sung. Sources time whole lines, so this is estimated.
   function sungLetters(text) {
-    if (!line) return Infinity;
+    if (!line || reduced.matches) return Infinity; // A still picture shows the whole line lit.
     const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - lineAt : 0);
     const span = Math.min(line.endMs - line.startMs, text.length * 95);
     return Math.max(elapsed / Math.max(span, 1), 0) * text.replace(/\s+/g, "").length;
@@ -196,7 +197,7 @@
       shownText = text;
       changedAt = performance.now();
     }
-    const enter = ease((performance.now() - changedAt) / FADE_MS);
+    const enter = reduced.matches ? 1 : ease((performance.now() - changedAt) / FADE_MS);
     const size = Math.max(24, Math.min(w * 0.044, 68));
     const width = Math.max(w * 0.7, Math.min(w - 64, 340));
     const middle = INSET + STRIP + (h - INSET - STRIP - 150) * 0.47;

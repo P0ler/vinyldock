@@ -258,7 +258,9 @@
     const image = await loadArt();
     if (id !== renderId) return;
 
-    const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#ff7a59";
+    // Quiet Paper's accent is near black, which vanishes on the dark card.
+    const themed = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+    const accent = document.body.dataset.theme === "paper" ? "#ff7a59" : themed || "#ff7a59";
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, W, H);
     drawBackground(ctx, image, accent);

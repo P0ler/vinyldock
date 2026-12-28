@@ -3,6 +3,7 @@
 (() => {
   const THEMES = [
     ["cinema", "Cinematic Glass"],
+    ["stardust", "Kinetic Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
     ["glass", "Night Glass"],
@@ -35,6 +36,9 @@
     ["Deep focus", "paper", "off"],
     ["Sea breeze", "ocean", "pulse"],
   ];
+
+  // Themes with moving words or light run at about 60 frames a second, the rest at 30.
+  const SMOOTH = new Set(["glass", "matte", "kinetic", "cinema", "constellation"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -145,8 +149,12 @@
   }
 
   function drawEdge() {
+    const lit = look.edge !== "off" && playing && getComputedStyle(edgeCanvas).display !== "none";
+    if (!lit) {
+      if (edgeCanvas.width) edgeCanvas.width = 0; // Clears it and frees its memory.
+      return;
+    }
     const [ctx, w, h] = prepare(edgeCanvas);
-    if (look.edge === "off" || !playing) return;
     const style = getComputedStyle(document.body);
     const accent = style.getPropertyValue("--accent").trim() || "#ff7a59";
     const hit = reduced.matches ? 0.4 : beat();
@@ -246,11 +254,11 @@
     return Boolean(scenes[look.theme]) || (playing && (look.edge !== "off" || look.theme === "amp"));
   }
 
-  // About 30 frames a second is plenty and keeps the CPU cost down.
+  // The limits sit just under 1/60 and 1/30 of a second, to allow for timer jitter.
   function tick(now) {
     frame = 0;
     if (!animating()) return;
-    if (now - last >= 15) {
+    if (now - last >= (SMOOTH.has(look.theme) ? 15 : 30)) {
       time += Math.min(now - last, 100) / 1000;
       last = now;
       draw();
@@ -267,6 +275,27 @@
       frame = requestAnimationFrame(tick);
     }
   }
+
+  // With reduced motion nothing animates, so new words or a new cover need a redraw.
+  function redrawStill() {
+    if (reduced.matches) redraw();
+  }
+  let lineKey = "";
+  window.addEventListener("vinyldock:line", ({ detail }) => {
+    const key = detail ? JSON.stringify([detail.startMs, detail.text, detail.nextText]) : "";
+    if (key === lineKey) return;
+    lineKey = key;
+    redrawStill();
+  });
+  let title = "";
+  window.addEventListener("vinyldock:track", ({ detail }) => {
+    if ((detail?.title ?? "") === title) return;
+    title = detail?.title ?? "";
+    redrawStill();
+  });
+  const art = document.getElementById("art");
+  art.addEventListener("load", redrawStill);
+  new MutationObserver(redrawStill).observe(art, { attributeFilter: ["hidden"] });
 
   window.addEventListener("vinyldock:track", (event) => {
     const now = Boolean(event.detail?.playing);

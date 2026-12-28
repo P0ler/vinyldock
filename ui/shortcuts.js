@@ -42,6 +42,7 @@
     "keydown",
     (event) => {
       if (event.key === "Tab") tabbing = true;
+      if (document.querySelector("dialog[open]")) return; // Its own buttons and Escape come first.
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       if (event.key === "Escape") {
         if (!document.querySelector('[role="dialog"]:not([hidden])')) fullscreen(true);
