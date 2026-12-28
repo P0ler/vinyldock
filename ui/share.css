@@ -1,0 +1,46 @@
+/* Lyric share card. Load after the other styles. */
+
+#vd-share-open,
+#vd-share button {
+  width: auto;
+  height: auto;
+  padding: 6px 12px;
+  border: 1px solid #ffffff33;
+  border-radius: 999px;
+  background: #00000066;
+  color: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+#vd-share-open { position: fixed; right: 10px; bottom: 10px; z-index: 21; }
+
+#vd-share {
+  margin: auto; /* style.css clears every margin, which would un-centre the dialog. */
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 14px;
+  overflow-y: auto;
+  border: 1px solid #ffffff33;
+  border-radius: 16px;
+  background: #15121c;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 20px 50px #000a;
+}
+
+#vd-share::backdrop { background: #000000b3; }
+
+#vd-share-card {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 140px);
+  margin: 0 auto 12px;
+  border-radius: 10px;
+}
+
+.vd-share-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+#vd-share-status { min-height: 1.2em; margin-top: 8px; font-size: 0.75rem; color: #d5d2e0; }
