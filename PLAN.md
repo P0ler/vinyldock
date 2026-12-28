@@ -12,7 +12,7 @@ The goal is feature parity with the Repi Mac app, on Windows.
 - [ ] **6. All apps' audio:** the same effects through a virtual audio cable, with per-device profiles
 - [ ] **7. Extras:** video backdrops, romanized and translated lyrics, playlists, installer
 - [ ] **8. Spotify inside:** removed in favour of YouTube Music
-- [ ] **9. YouTube Music player:** search, home, albums, artists, playback and local library, add-by-link and browser sign-in with account playlists built; sign-in and playlist list confirmed with a real account (Google project in testing mode); liking does not sync back
+- [ ] **9. YouTube Music player:** search, home, albums, artists, playback and local library, add-by-link and browser sign-in with account playlists built; sign-in and playlist list confirmed with a real account (Google project in testing mode); liking does not sync back; Spotify playlist copy by link built
 
 Stages 1 and 2 come first so there is something to run early.
 

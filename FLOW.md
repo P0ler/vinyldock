@@ -28,7 +28,7 @@ flowchart LR
     G --> H[now playing, lyrics, themes]
 ```
 
-The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and new playlists are in the page's local storage. Signing in (`youtube/account.rs`) opens Google's page in the default browser and receives the answer on a local port. The token is stored encrypted and used only for the user's own playlists through the YouTube Data API; search and audio stay anonymous.
+The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and new playlists are in the page's local storage. Signing in (`youtube/account.rs`) opens Google's page in the default browser and receives the answer on a local port. The token is stored encrypted and used only for the user's own playlists through the YouTube Data API; search and audio stay anonymous. Copying a Spotify playlist (`youtube/spotify.rs`) reads names from Spotify's embed page and searches YouTube Music for each.
 
 ## Audio effects
 

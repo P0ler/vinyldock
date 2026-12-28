@@ -1,16 +1,38 @@
+<div align="center">
+
 # vinyldock
 
-Now-playing themes, synced lyrics and audio effects for Windows. Built with Tauri and Rust.
+**A music player for Windows with synced lyrics and animated themes.**
 
-> **Work in progress.** The app shows the current song with synced lyrics, a floating lyric pill, visual themes, share cards, a local MP3/FLAC player with effects, and effects on other apps through a virtual audio cable. Live wallpaper, video backdrops, the player and the effects on other apps have not been tried by hand. To find full-size cover art, the song title and artist are sent to the iTunes Search API.
+Search and play from YouTube Music, sign in for your playlists, or copy one over from Spotify.
 
-## Download
+Built with Rust and Tauri.
 
-Get `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest) and run it; there is nothing to install. It needs Windows 10 or 11 with the WebView2 runtime (included with Windows 11). The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
+</div>
 
-## Themes
+![A playlist in vinyldock](docs/screenshots/app.jpg)
 
-Taken from the running app.
+> **Work in progress.** vinyldock is unofficial: it is not connected to Google, YouTube or Spotify, and the way it gets music is against YouTube's terms of service and can stop working.
+
+## Features
+
+| | |
+|---|---|
+| **Player** | Home, search, albums, artists, queue, shuffle and repeat. No account or developer key needed to listen. |
+| **Library** | Liked songs and your own playlists, kept on your PC. |
+| **Google sign-in** | Opens in your browser and lists the music in your YouTube playlists (read-only). Needs a [one-time setup](#google-sign-in-setup). |
+| **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. |
+| **Lyrics** | Synced lyrics, full screen, with optional romanization. |
+| **Themes** | A classic cover-and-lyrics view and five animated ones, with sound-reactive window edges. |
+| **Other music apps** | What plays in apps such as Spotify or Apple Music is shown too. Web browsers are ignored. |
+
+Also included, but not yet tried by hand: a floating lyric pill, share cards, live wallpaper, video backdrops, a local MP3/FLAC player with effects, and effects on other apps through a virtual audio cable.
+
+## Lyrics and themes
+
+Press the microphone on the player bar, then pick a look along the top.
+
+![Lyrics with the Kinetic Stardust theme](docs/screenshots/lyrics.jpg)
 
 | Cinematic Glass | Kinetic Stardust |
 |---|---|
@@ -20,59 +42,62 @@ Taken from the running app.
 | **Matte Glass** | |
 | ![Matte Glass](docs/screenshots/matte.jpg) | |
 
-## The app
+## Get it
 
-The layout follows a desktop streaming player: library on the left, home and search in the middle, the player bar along the bottom. The microphone button opens lyrics, where **Classic** shows the cover beside the words and the other choices run one of the themes. This is newer than the 0.1.0 download.
+**The player described here is not in a release yet.** The [latest release](https://github.com/P0ler/vinyldock/releases/latest) is version 0.1.0, an earlier app without it. To use the current one, build it from source.
 
-**Music comes from YouTube Music**, with nothing to set up: no developer key or extra program, and an account is optional. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and new playlists are stored on this PC. **Signing in** (offered when the app opens, and from the bottom of the library) happens in your own browser with Google, and shows your YouTube playlists through the official YouTube Data API, read-only. Only videos YouTube files under Music are listed, and a playlist with none is left out. The sign-in is kept on this PC, encrypted for your Windows account, until you sign out. It needs the [one-time Google setup](#google-sign-in-setup) below. You can also add a public playlist by pasting its link (the **+** button). This is unofficial, carries some risk to your account, against YouTube's terms of service and can stop working when YouTube changes.
+```powershell
+.\scripts\dev.ps1
+```
 
-Songs from other music apps are still shown through Windows media controls; web browsers are ignored, so a video in a tab does not take over the player.
+You need:
+
+- Windows 10 or 11 with the WebView2 runtime (included with Windows 11)
+- [Rust](https://rustup.rs) with the MSVC toolchain
+- Visual Studio 2022 Build Tools with the C++ workload
+
+Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
+
+## Copying a Spotify playlist
+
+Press **+** in the library, choose **Add from a link** and paste a public Spotify playlist link. vinyldock reads the song names from Spotify's embed page, with no Spotify account, finds each one on YouTube Music and saves the list on your PC.
+
+- A song can come out as another version, or not be found.
+- That page gives only the first songs of a long playlist (50 in the one tried).
+- It takes a link; it cannot list the playlists of a username.
 
 ## Google sign-in setup
 
-Done once by whoever builds or runs the app, at [Google Cloud Console](https://console.cloud.google.com):
+Done once by whoever builds the app, at [Google Cloud Console](https://console.cloud.google.com):
 
 1. Create a project and enable **YouTube Data API v3**.
 2. In **Google Auth Platform**, set up the consent screen with audience **External**, and add yourself as a test user.
 3. Under **Clients**, create a client of type **Desktop app** and download its JSON file from the confirmation box.
 4. In vinyldock press **Sign in**, then **Choose the client file**.
 
-While the app is in Google's testing mode, sign-in lasts 7 days; **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
+While the Google project is in testing mode, only test users can sign in and it lasts 7 days. **Publish app** removes that limit but shows a warning screen until Google verifies it (100 users at most). To build the client into the app, set `VINYLDOCK_GOOGLE_CLIENT_ID` and `VINYLDOCK_GOOGLE_CLIENT_SECRET` when building. Never commit the file.
 
-## Run from source
-
-```powershell
-.\scripts\dev.ps1
-```
-
-Run the tests with `.\scripts\dev.ps1 test`. Build output goes to `%USERPROFILE%\.cargo-target\vinyldock`.
-
-## Planned features
-
-- Plays YouTube Music, and shows the current song from other apps, with playback controls
-- Synced lyrics, a floating lyric pill and shareable lyric cards
-- Five visual themes (Cinematic Glass, Kinetic Stardust, Constellation, Kinetic Stage, Matte Glass) and live wallpaper
-- Local FLAC/MP3 player with EQ, spatial modes, speed controls and ambient sounds
-- The same audio effects on other apps, through a virtual audio cable driver
-
-See [PLAN.md](PLAN.md) for the stages and the limits.
+Only videos YouTube files under Music are listed, and a playlist with none is left out. Liking a song in vinyldock does not change your YouTube account.
 
 ## Shortcuts
 
-Ctrl+Alt+Shift with V (show or hide), Space (play/pause), Left/Right (previous/next), L (lyric pill) or T (next theme). In the window: Space, Left/Right, F (fullscreen), [ and ] (show the current song's lyrics later or earlier).
+| Anywhere | Action |
+|---|---|
+| Ctrl+Alt+Shift+V | Show or hide |
+| Ctrl+Alt+Shift+Space | Play or pause |
+| Ctrl+Alt+Shift+Left / Right | Previous or next song |
+| Ctrl+Alt+Shift+L | Lyric pill |
+| Ctrl+Alt+Shift+T | Next theme |
 
-Live wallpaper is switched from the tray menu. It is new and not yet tested on a real desktop.
-
-## Requirements for development
-
-- Windows 10 or 11
-- [Rust](https://rustup.rs) with the MSVC toolchain
-- Visual Studio 2022 Build Tools with the C++ workload
-- WebView2 runtime (included with Windows 11)
+In the window: **Space** play or pause, **Left / Right** previous or next, **F** full screen, **[** and **]** move the lyrics earlier or later.
 
 ## Privacy
 
-Lyric lookups will send the song title and artist to [LRCLIB](https://lrclib.net).
+- Searches and the songs you play are requested from YouTube Music.
+- The song title and artist go to [LRCLIB](https://lrclib.net) for lyrics and to the iTunes Search API for large cover art.
+- If you sign in, your playlists are read from Google. The sign-in is stored on your PC, encrypted for your Windows account, until you sign out.
+- Copying a Spotify playlist requests its public page from Spotify.
+- The animated window edges listen to your PC's sound output while on screen; none of it is saved or sent.
 
 ## Documentation
 
@@ -83,7 +108,3 @@ Lyric lookups will send the song title and artist to [LRCLIB](https://lrclib.net
 | [FLOW.md](FLOW.md) | How data moves through the app |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-
-## Sound edges
-
-The window edges move with whatever is playing, coloured from the cover, and each theme has its own style. It listens to the default output through Windows loopback capture while the wave is on screen; nothing is saved or sent.
