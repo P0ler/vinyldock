@@ -1,0 +1,47 @@
+/* Loaded after style.css: keeps its colours but leaves the window see-through. */
+:root { color-scheme: normal; background: transparent; }
+
+body {
+  min-height: 0;
+  height: 100vh;
+  display: block;
+  padding: 4px;
+  overflow: hidden;
+  background: transparent;
+}
+
+#pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 24px;
+  border: 1px solid #ffffff22;
+  border-radius: 999px;
+  background: #121018eb; /* --bg, slightly see-through */
+  cursor: grab;
+}
+
+/* Clicks fall through to #pill, so the whole pill drags the window. */
+#pill * { pointer-events: none; }
+
+#pill-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+#pill.paused #pill-dot { background: var(--muted); }
+
+#pill-words { flex: 1; min-width: 0; text-align: center; }
+
+#pill-words p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#pill-text { font-size: 1rem; font-weight: 650; line-height: 1.3; }
+#pill-title { color: var(--muted); font-size: 0.7rem; line-height: 1.3; }
