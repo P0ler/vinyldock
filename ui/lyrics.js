@@ -11,6 +11,7 @@
   const JITTER_MS = 300;
   const DURATION_SLACK_MS = 3000;
   const ROMANIZE_KEY = "vinyldock:romanize";
+  const OFFSET_KEY = "vinyldock:lyric-offsets";
 
   let track = null;
   let receivedAt = 0;
@@ -84,9 +85,11 @@
     current = -1;
     section.dataset.state = synced ? "synced" : "unsynced";
     badge.textContent = synced ? "" : "Not synced";
+    const shift = offsets()[trackKey] ?? 0;
     lines = shown.map(({ timeMs, text: original }) => {
       const text = readable(original);
-      return { timeMs, original, text, node: element("p", "lyrics-line", label(text)) };
+      const at = timeMs == null ? timeMs : timeMs - shift;
+      return { timeMs: at, original, text, node: element("p", "lyrics-line", label(text)) };
     });
     panel.replaceChildren(...lines.map((line) => line.node));
     shareTimeline(timeline());
@@ -213,6 +216,47 @@
     if (shown && !panelShown && lines[current]) scrollToCurrent(true);
     panelShown = shown;
   }).observe(panel);
+
+  // Per-song correction for lyrics that run early or late.
+  function offsets() {
+    try {
+      return JSON.parse(localStorage.getItem(OFFSET_KEY)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  const notice = element("p", "lyrics-notice");
+  notice.setAttribute("role", "status");
+  notice.hidden = true;
+  document.body.append(notice);
+  let noticeTimer = 0;
+
+  // Positive values show the words sooner.
+  function nudge(ms) {
+    if (!synced) return;
+    const saved = offsets();
+    const total = (saved[trackKey] ?? 0) + ms;
+    saved[trackKey] = total;
+    try {
+      localStorage.setItem(OFFSET_KEY, JSON.stringify(saved));
+    } catch (error) {
+      console.warn("lyrics offset not saved:", error);
+    }
+    for (const line of lines) line.timeMs -= ms;
+    shareTimeline(timeline());
+    notice.textContent = total ? `Lyrics ${Math.abs(total) / 1000}s ${total > 0 ? "earlier" : "later"}` : "Lyrics timing reset";
+    notice.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice.hidden = true), 1500);
+    tick();
+  }
+
+  window.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === "]") nudge(250);
+    else if (event.key === "[") nudge(-250);
+  });
 
   function setRomanize(on) {
     if (window.VinylRomanize) window.VinylRomanize.enabled = on;

@@ -24,7 +24,7 @@ See [PLAN.md](PLAN.md) for the stages and the limits.
 
 ## Shortcuts
 
-Ctrl+Alt+Shift with V (show or hide), Space (play/pause), Left/Right (previous/next), L (lyric pill) or T (next theme). In the window: Space, Left/Right, F (fullscreen).
+Ctrl+Alt+Shift with V (show or hide), Space (play/pause), Left/Right (previous/next), L (lyric pill) or T (next theme). In the window: Space, Left/Right, F (fullscreen), [ and ] (show the current song's lyrics later or earlier).
 
 Live wallpaper is switched from the tray menu. It is new and not yet tested on a real desktop.
 

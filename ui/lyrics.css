@@ -49,3 +49,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .lyrics-line { transition: none; } }
+
+/* Shown briefly after [ or ] shifts the timing. */
+.lyrics-notice {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 24;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #000c;
+  color: #fff;
+  font-size: 0.85rem;
+}
+.lyrics-notice[hidden] { display: none; }

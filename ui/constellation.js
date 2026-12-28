@@ -31,29 +31,57 @@
     };
   }
 
-  // Stars step from the upper right down to the left, alternating high and low.
+  // Each line wanders its own way: a random start, then random steps that keep
+  // clear of the earlier stars so their words do not collide.
   function layout(words) {
     const next = random(words.join(" "));
-    const last = Math.max(words.length - 1, 1);
-    return words.map((_, i) => {
-      const along = words.length === 1 ? 0.5 : i / last;
-      const zig = i % 2 ? 0.3 : -0.12; // Far apart, so neighbours never collide.
-      return {
-        x: clamp(0.84 - along * 0.68 + (next() - 0.5) * 0.08),
-        y: clamp(0.12 + along * 0.55 + zig + (next() - 0.5) * 0.12),
-      };
+    const points = [];
+    // The nearer of the two gaps that matter; above 1 means the labels are clear.
+    const room = (a) => Math.min(...points.map((b) => Math.max(Math.abs(a.x - b.x) / 0.2, Math.abs(a.y - b.y) / 0.24)), 9);
+    for (let i = 0; i < words.length; i += 1) {
+      const last = points.at(-1);
+      let best = null;
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        const angle = next() * Math.PI * 2;
+        const reach = 0.22 + next() * 0.3;
+        const spot = last
+          ? { x: clamp(last.x + Math.cos(angle) * reach), y: clamp(last.y + Math.sin(angle) * reach * 1.3) }
+          : { x: 0.1 + next() * 0.8, y: 0.1 + next() * 0.8 };
+        spot.x = Math.min(Math.max(spot.x, 0.08), 0.92);
+        if (!best || room(spot) > room(best)) best = spot;
+        if (room(best) >= 1) break;
+      }
+      // Some joins are straight, the rest bend at their own height.
+      best.bend = next() < 0.35 ? 0 : 0.25 + next() * 0.5;
+      points.push(best);
+    }
+    return points;
+  }
+
+  // Lyric sources time whole lines, so each word's start is estimated: the line's
+  // own length, shared out by syllables and capped across instrumental breaks.
+  function schedule(words) {
+    const beats = words.map((word) => {
+      const bare = word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+      const vowels = bare.match(/[aeiouyàáâäãåæèéêëìíîïòóôöõøùúûü]+/g);
+      const count = vowels ? vowels.length : Math.max(1, bare.length * 0.45);
+      return count + 0.35 + (/[,.;:!?…]$/.test(word) ? 0.6 : 0);
+    });
+    const total = beats.reduce((sum, beat) => sum + beat, 0);
+    const room = line ? (line.endMs - line.startMs) * 0.96 : Infinity;
+    const span = Math.max(1, Math.min(room, total * 390 + 300));
+    let used = 0;
+    return beats.map((beat) => {
+      const start = (used / total) * span;
+      used += beat;
+      return { start, length: (beat / total) * span };
     });
   }
 
-  // Lyric sources time whole lines, so word timing is estimated from word length.
   function sungIndex(words) {
     if (reduced.matches) return words.length - 1;
     const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
-    const letters = words.reduce((sum, word) => sum + word.length + 2, 0);
-    const span = Math.min(line.endMs - line.startMs, letters * 115);
-    let reached = (Math.max(elapsed, 0) / Math.max(span, 1)) * letters;
-    const index = words.findIndex((word) => (reached -= word.length + 2) < 0);
-    return index < 0 ? words.length - 1 : index;
+    return Math.max(schedule(words).findLastIndex((word) => word.start <= elapsed), 0);
   }
 
   function update() {
@@ -73,7 +101,8 @@
     const now = performance.now();
     if (key !== figure?.key) {
       if (figure) leaving = { figure, since: now };
-      figure = { key, words: shown, points: layout(shown), born: [] };
+      const first = page * PER_FIGURE;
+      figure = { key, words: shown, points: layout(shown), born: [], times: schedule(words).slice(first, first + PER_FIGURE) };
     }
     // Words that have been sung stay; seeking back removes the later ones.
     figure.born.length = Math.min(figure.born.length, index + 1);
@@ -85,8 +114,8 @@
   // Draws a three-part bent line from a to b, up to the given fraction.
   function connect(ctx, a, b, share) {
     const dx = b.x - a.x;
-    const mid = a.y + (b.y - a.y) * 0.5;
-    const path = [a, { x: a.x + dx * 0.28, y: mid }, { x: a.x + dx * 0.66, y: mid }, b];
+    const mid = a.y + (b.y - a.y) * b.bend;
+    const path = b.bend ? [a, { x: a.x + dx * 0.28, y: mid }, { x: a.x + dx * 0.66, y: mid }, b] : [a, b];
     const lengths = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.y - path[i].y));
     let left = lengths.reduce((sum, length) => sum + length, 0) * share;
     ctx.beginPath();
@@ -113,7 +142,7 @@
   function drawFigure(ctx, w, h, shape, alpha) {
     const top = h * 0.23;
     const height = Math.max(h * 0.8 - top - 40, 120);
-    const points = shape.points.map((p) => ({ x: p.x * w, y: top + p.y * height }));
+    const points = shape.points.map((p) => ({ x: p.x * w, y: top + p.y * height, bend: p.bend }));
     const count = shape.born.length;
     if (count === 0) return;
     const now = performance.now();
@@ -126,7 +155,7 @@
     }
     // The line runs ahead, arriving as the next word is sung.
     if (count < points.length && !reduced.matches) {
-      const sung = (shape.words[count - 1].length + 2) * 115;
+      const sung = shape.times[count - 1].length;
       ctx.globalAlpha = alpha * 0.75;
       connect(ctx, points[count - 1], points[count], clamp((now - shape.born[count - 1]) / sung));
     }
