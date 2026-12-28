@@ -14,6 +14,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
 
+/// The id of the song vinyldock is playing, if it is the one asked about.
+pub fn playing_id(title: &str) -> Option<String> {
+    let now = now();
+    let now = now.as_ref()?;
+    let song = now.queue.get(now.index)?;
+    (song.title.trim() == title).then(|| song.id.clone())
+}
+
 const APP_NAME: &str = "YouTube Music";
 const REPEAT_ALL: u8 = 1;
 const REPEAT_ONE: u8 = 2;

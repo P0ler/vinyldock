@@ -274,7 +274,29 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
     Ok(choose(&candidates, *seconds).and_then(to_lyrics))
 }
 
-/// Lyrics for a track, or `None` when LRCLIB has none.
+/// Lays YouTube Music's timings over what LRCLIB found. Where LRCLIB has the
+/// same number of lines as plain text, its wording is kept: it is often in Latin
+/// letters where YouTube's is not.
+fn with_timings(found: Option<Lyrics>, timed: Vec<(i64, String)>) -> Lyrics {
+    let words: Vec<String> = found
+        .into_iter()
+        .flat_map(|lyrics| lyrics.lines)
+        .map(|line| line.text)
+        .filter(|text| !text.is_empty())
+        .collect();
+    let same = words.len() == timed.iter().filter(|(_, text)| !text.is_empty()).count();
+    let mut words = words.into_iter();
+    let lines = timed
+        .into_iter()
+        .map(|(at, text)| {
+            let text = if same && !text.is_empty() { words.next().unwrap_or(text) } else { text };
+            Line { time_ms: Some(at), text, words: Vec::new() }
+        })
+        .collect();
+    Lyrics { synced: true, lines }
+}
+
+/// Lyrics for a track, or `None` when neither source has any.
 #[tauri::command(async)]
 pub fn lyrics(
     title: String,
@@ -295,7 +317,17 @@ pub fn lyrics(
     if let Some(hit) = cache().get(&key) {
         return Ok(hit.clone());
     }
-    let found = fetch(&key)?;
+    let mut found = fetch(&key);
+    // For its own songs vinyldock can also ask YouTube Music, when LRCLIB has no timings.
+    if !matches!(&found, Ok(Some(lyrics)) if lyrics.synced) {
+        if let Some(id) = crate::youtube::playing_id(&key.0) {
+            let timed = crate::youtube::api::timed_lyrics(&id).unwrap_or_default();
+            if !timed.is_empty() {
+                found = Ok(Some(with_timings(found.ok().flatten(), timed)));
+            }
+        }
+    }
+    let found = found?;
     let mut entries = cache();
     if entries.len() >= MAX_CACHED_TRACKS {
         entries.clear();
@@ -337,6 +369,15 @@ mod tests {
         assert_eq!(timed("[00:01.00][Chorus] a < b")[0].1, "[Chorus] a < b");
         let enhanced = "[00:01.00] <00:01.00> one <00:01.50> two";
         assert_eq!(timed(enhanced)[0].1, "one two");
+    }
+
+    #[test]
+    fn keeps_latin_words_when_the_lines_match_up() {
+        let plain = to_lyrics(&record(1.0, "", "maan\n\ndekh")).unwrap();
+        let timed = vec![(10, "मान".to_string()), (20, String::new()), (30, "देख".to_string())];
+        let lines = super::with_timings(Some(plain), timed).lines;
+        assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["maan", "", "dekh"]);
+        assert_eq!(lines[2].time_ms, Some(30));
     }
 
     #[test]

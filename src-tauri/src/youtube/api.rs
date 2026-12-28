@@ -92,7 +92,11 @@ fn post(path: &str, client: Value, agent_name: &str, mut body: Value) -> Result<
     let visitor = visitor();
     client["visitorData"] = json!(visitor);
     // The player refuses a request whose headers do not name the same client.
-    let number = if client["clientName"] == "VISIONOS" { "101" } else { "67" };
+    let number = match client["clientName"].as_str() {
+        Some("VISIONOS") => "101",
+        Some("ANDROID_MUSIC") => "21",
+        _ => "67",
+    };
     let version = client["clientVersion"].as_str().unwrap_or_default().to_string();
     body["context"] = json!({ "client": client });
     let failed = |e: ureq::Error| format!("YouTube Music did not answer the {path} request: {e}");
@@ -382,6 +386,34 @@ fn following(answer: &Value) -> Vec<Value> {
         parts.push(part);
     }
     parts
+}
+
+/// YouTube Music's own line timings for a song, in milliseconds; empty when it
+/// has none. Only its phone app is told them.
+pub fn timed_lyrics(id: &str) -> Result<Vec<(i64, String)>, String> {
+    let next = web("next", json!({ "videoId": id, "isAudioOnly": true }))?;
+    let page = all(&next, "browseId").into_iter().filter_map(Value::as_str).find(|b| b.starts_with("MPLY"));
+    let Some(page) = page else {
+        return Ok(Vec::new());
+    };
+    let phone = json!({ "clientName": "ANDROID_MUSIC", "clientVersion": "7.21.50" });
+    let answer = post("browse", phone, "com.google.android.apps.youtube.music/7.21.50", json!({ "browseId": page }))?;
+    Ok(timed(&answer))
+}
+
+fn timed(answer: &Value) -> Vec<(i64, String)> {
+    let lines = first(answer, "timedLyricsData").and_then(Value::as_array);
+    lines
+        .into_iter()
+        .flatten()
+        .filter_map(|line| {
+            let start = &line["cueRange"]["startTimeMilliseconds"];
+            let start = start.as_str().and_then(|s| s.parse().ok()).or_else(|| start.as_i64())?;
+            let text = line["lyricLine"].as_str()?.trim();
+            // A note marks an instrumental stretch, which themes draw as a gap.
+            Some((start, if text == "♪" { String::new() } else { text.to_string() }))
+        })
+        .collect()
 }
 
 /// The whole of a song's audio, as AAC in an MP4 file.

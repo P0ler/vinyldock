@@ -22,7 +22,7 @@ Built with Rust and Tauri.
 | **Library** | Liked songs and your own playlists, kept on your PC. |
 | **Google sign-in** | Opens in your browser and lists the music in your YouTube playlists (read-only). Needs a [one-time setup](#google-sign-in-setup). |
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. |
-| **Lyrics** | Synced lyrics, full screen, with optional romanization. A song with words but no timings gets estimated ones, which can drift. |
+| **Lyrics** | Synced lyrics, full screen, with optional romanization. Timings come from LRCLIB, or from YouTube Music when LRCLIB has none; failing both, they are estimated and can drift. |
 | **Themes** | A classic cover-and-lyrics view and five animated ones, with sound-reactive window edges. |
 | **Other music apps** | What plays in apps such as Spotify or Apple Music is shown too. Web browsers are ignored. |
 
