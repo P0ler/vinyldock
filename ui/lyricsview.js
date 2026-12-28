@@ -151,7 +151,10 @@
     scroll(true);
   }
 
-  open.addEventListener("click", () => show(view.hidden));
+  open.addEventListener("click", () => {
+    if (view.hidden) document.querySelector('#br-open[aria-expanded="true"]')?.click();
+    show(view.hidden);
+  });
 
   // Capture phase, so an open theme panel or other dialog is still seen as open
   // and takes this Escape for itself.
