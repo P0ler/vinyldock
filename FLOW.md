@@ -28,7 +28,7 @@ flowchart LR
     G --> H[now playing, lyrics, themes]
 ```
 
-The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and playlists are in the page's local storage.
+The queue, shuffle and repeat are in `youtube/mod.rs`. Liked songs and new playlists are in the page's local storage. Signing in (`youtube/account.rs`) opens Google's page in its own window; the cookies are then read from the web view and sent with home, search and library requests, never with the audio request.
 
 ## Audio effects
 

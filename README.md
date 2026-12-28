@@ -24,7 +24,7 @@ Taken from the running app.
 
 The layout follows a desktop streaming player: library on the left, home and search in the middle, the player bar along the bottom. The microphone button opens lyrics, where **Classic** shows the cover beside the words and the other choices run one of the themes. This is newer than the 0.1.0 download.
 
-**Music comes from YouTube Music**, with nothing to set up: no account, developer key or extra program. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and playlists are stored on this PC, not in a Google account. This is unofficial, against YouTube's terms of service and can stop working when YouTube changes.
+**Music comes from YouTube Music**, with nothing to set up: no developer key or extra program, and an account is optional. vinyldock asks YouTube Music's own web interface, fetches the current song and plays it with the local player's effects; only that song is kept on disk. Your liked songs and new playlists are stored on this PC. **Signing in** (offered when the app opens, and from the bottom of the library) shows your YouTube Music playlists; you type your password on Google's page, and the resulting cookies stay in the app's own web view on this PC until you sign out. You can also add a public playlist by pasting its link (the **+** button). This is unofficial, carries some risk to your account, against YouTube's terms of service and can stop working when YouTube changes.
 
 Songs from other apps are still shown through Windows media controls.
 
