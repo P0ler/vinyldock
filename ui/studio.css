@@ -1,0 +1,109 @@
+/* Studio drawer. Load after the other styles. */
+
+/* Keeps the player clear of the Studio button. Cinema hides the button and has its own dock. */
+body.st-on:not([data-theme="cinema"]) main { margin-bottom: 46px; }
+body.st-on:not([data-theme="cinema"], [data-theme="kinetic"], [data-theme="glass"], [data-theme="matte"]) main { height: calc(100vh - 94px); }
+
+/* The global round button style is undone here. */
+body #st-open,
+body #st-drawer .st-btn {
+  width: auto;
+  height: auto;
+  padding: 6px 11px;
+  border: 1px solid #ffffff33;
+  border-radius: 8px;
+  background: #ffffff14;
+  color: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+/* Bottom left: the Share button has the bottom right corner. */
+body #st-open { position: fixed; left: 10px; bottom: 10px; z-index: 21; background: #000000aa; }
+body #st-open[hidden] { display: none; }
+
+#st-drawer {
+  --st-accent: var(--accent, #ff7a59);
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 23;
+  width: min(360px, 100vw);
+  overflow-y: auto;
+  padding: 0 14px 16px;
+  border-left: 1px solid #ffffff2b;
+  background: #13111a;
+  color: #f3eef8;
+  color-scheme: dark;
+  text-align: left;
+  box-shadow: -18px 0 50px #000a;
+  scrollbar-width: thin;
+}
+#st-drawer[hidden] { display: none; }
+#st-drawer h2 { font-size: 0.75rem; font-weight: 600; opacity: 0.7; margin-bottom: 8px; }
+
+.st-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 -14px;
+  padding: 10px 14px;
+  background: #13111a;
+}
+#st-drawer .st-head h2 { margin: 0; font-size: 0.95rem; opacity: 1; }
+
+.st-notice {
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid #ffb34766;
+  border-radius: 8px;
+  color: #ffd39a;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.st-section { padding: 12px 0; border-top: 1px solid #ffffff1a; }
+
+.st-spectrum { display: block; width: 100%; height: 60px; border-radius: 8px; background: #0006; }
+.st-track {
+  margin: 8px 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+}
+.st-seek { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+.st-seek input { flex: 1; }
+.st-transport, .st-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+body #st-drawer .st-btn.st-main { min-width: 64px; border-color: transparent; background: var(--st-accent); color: #111; }
+body #st-drawer .st-btn[aria-pressed="true"] { border-color: var(--st-accent); background: #ffffff2e; }
+
+.st-queue { max-height: 110px; overflow-y: auto; padding-left: 22px; font-size: 0.75rem; }
+.st-queue li { padding: 2px 0; overflow-wrap: anywhere; opacity: 0.75; }
+.st-queue li.st-current { opacity: 1; color: var(--st-accent); font-weight: 600; }
+.st-hint { font-size: 0.75rem; opacity: 0.6; }
+
+#st-drawer input { accent-color: var(--st-accent); cursor: pointer; min-width: 0; }
+#st-drawer input:disabled { cursor: default; }
+
+.st-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 0.75rem;
+}
+.st-row output { text-align: right; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.st-check { display: flex; align-items: center; gap: 8px; padding-top: 6px; font-size: 0.75rem; }
+
+/* Ten upright faders: value on top, frequency underneath. */
+.st-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); margin: 6px 0; }
+.st-band { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.65rem; }
+.st-band output { order: -1; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.st-band span { opacity: 0.6; }
+.st-band input { writing-mode: vertical-lr; direction: rtl; width: 20px; height: 100px; }
