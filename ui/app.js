@@ -187,6 +187,10 @@
   linkInput.setAttribute("aria-label", "Playlist link");
   const linkBox = linkInput;
   const accountButton = button("va-chip va-account", "", () => accountClicked());
+  const spotifyButton = button("va-chip va-account va-spotify", "", () => spotifyClicked());
+  const spotifyNote = element("p", { className: "va-spotify-note", textContent: "Unofficial. Only reads your Spotify playlists." });
+  let spotify = []; // Spotify's playlists, not stored here either.
+  let spotifySignedIn = false;
   let account = []; // The signed-in account's playlists, not stored here.
   let signedIn = false;
 
@@ -196,7 +200,7 @@
       element("div", { className: "va-side-head" },
         icon("library"), element("h2", { textContent: "Your Library" }),
         button("va-round", "Add a playlist", (event) => addMenu(event), icon("plus"))),
-      chips, linkBox, sideList, accountButton));
+      chips, linkBox, sideList, accountButton, spotifyButton, spotifyNote));
 
   const backButton = button("va-history", "Go back", () => back(), icon("back"));
   const forwardButton = button("va-history", "Go forward", () => forward(), icon("forward"));
@@ -230,10 +234,11 @@
   document.body.append(root);
 
   let toastTimer = 0;
-  function say(text) {
+  // A duration of 0 keeps the message until the next one.
+  function say(text, duration = 3500) {
     toast.textContent = text;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast.textContent = ""), 3500);
+    if (duration) toastTimer = setTimeout(() => (toast.textContent = ""), duration);
   }
 
   // ---- History ----
@@ -248,8 +253,7 @@
     document.body.dataset.page = page.name;
     emit("vinyldock:route", { page: page.name });
     root.hidden = page.name === "lyrics"; // Another script draws the lyrics.
-    backButton.disabled = position === 0;
-    forwardButton.disabled = position === history.length - 1;
+    arrows();
     for (const item of navs) {
       if (item.dataset.go === page.name) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
@@ -261,6 +265,26 @@
     markSidebar();
     scroller.scrollTop = page.scroll ?? 0;
     shade();
+  }
+
+  function arrows() {
+    backButton.disabled = position === 0;
+    forwardButton.disabled = position === history.length - 1;
+  }
+
+  // Drops pages from the history, and says whether the shown one was among them.
+  function forget(gone) {
+    const shown = current();
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      if (!gone(history[i])) continue;
+      history.splice(i, 1);
+      if (i <= position) position -= 1;
+    }
+    if (position < 0) {
+      history.unshift({ name: "home" });
+      position = 0;
+    }
+    return current() !== shown;
   }
 
   function open(name, extra = {}) {
@@ -307,6 +331,16 @@
   }
 
   const tracks = (id) => fetched(`tracks:${id}`, "yt_tracks", { id });
+
+  // Spotify's songs are each looked up on YouTube, which can take minutes.
+  const isSpotify = (id) => String(id).startsWith("sp:");
+  const SPOTIFY_WAIT = "Finding each song on YouTube. The first time can take a minute or more…";
+
+  function forgetTracks(spotify) {
+    for (const key of cache.keys()) {
+      if (key.startsWith("tracks:sp:") === spotify) cache.delete(key);
+    }
+  }
 
   // ---- Playing ----
 
@@ -363,14 +397,23 @@
   }
 
   async function playCard(card) {
+    const request = ++plays; // A later click wins, however long this one takes.
+    const slow = isSpotify(card.id);
+    main.setAttribute("aria-busy", "true");
+    if (slow) say(SPOTIFY_WAIT, 0);
     try {
       const found = await tracks(card.id);
-      if (!list(found?.songs).length) return say("No songs found.");
-      play(found.songs, 0, card.id, card);
+      if (slow && toast.textContent === SPOTIFY_WAIT) say("");
+      if (request !== plays) return;
+      if (list(found?.songs).length) return await play(found.songs, 0, card.id, card);
+      say("No songs found.");
     } catch (error) {
       console.warn("yt_tracks failed:", error);
+      if (slow && toast.textContent === SPOTIFY_WAIT) say("");
+      if (request !== plays) return;
       say(reason(error, "The songs could not be loaded."));
     }
+    main.removeAttribute("aria-busy");
   }
 
   const isPlaying = (song) => Boolean(playing)
@@ -452,8 +495,14 @@
         entries.push({ id: card.id, name: card.title, detail: card.subtitle || "Playlist",
           art: cover(card.cover), open: () => openCard(card) });
       }
+      for (const card of spotify) {
+        if (library.saved.some((it) => it.id === card.id)) continue;
+        entries.push({ id: card.id, name: card.title, detail: card.subtitle ? `Spotify • ${card.subtitle}` : "Spotify",
+          art: cover(card.cover), open: () => openCard(card) });
+      }
     }
     accountButton.textContent = signedIn ? "Sign out of Google" : "Sign in for your playlists";
+    spotifyButton.textContent = spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify";
     sideList.replaceChildren(...entries.map(sideEntry));
     if (!entries.length) {
       sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
@@ -621,12 +670,70 @@
   window.__TAURI__.event.listen("account-failed", ({ payload }) => say(reason(payload, "Sign-in failed.")));
 
   window.__TAURI__.event.listen("account-changed", async () => {
-    cache.clear();
+    forgetTracks(false);
+    cache.delete("home");
+    for (const key of cache.keys()) if (key.startsWith("search:")) cache.delete(key);
     closeWelcome();
     await loadAccount();
     render();
     if (signedIn) say(`Signed in. ${account.length} playlists.`);
   });
+
+  // ---- Spotify (optional, and apart from the Google account) ----
+
+  let spotifyLoads = 0; // Only the latest reply counts.
+
+  async function loadSpotify() {
+    const request = ++spotifyLoads;
+    let on = false;
+    let found = [];
+    try {
+      on = Boolean(await invoke("spotify_status"));
+      if (request !== spotifyLoads) return false;
+      spotifySignedIn = on;
+      renderSidebar();
+      if (on) found = list(await invoke("spotify_playlists"));
+    } catch (error) {
+      console.warn("spotify failed:", error);
+      if (on && request === spotifyLoads) say(reason(error, "Your Spotify playlists could not be loaded."));
+    }
+    if (request !== spotifyLoads) return false;
+    const likedFirst = (it) => (it.title === "Liked Songs" ? 0 : 1);
+    spotify = found.filter((card) => card?.id).sort((a, b) => likedFirst(a) - likedFirst(b));
+    renderSidebar();
+    return true;
+  }
+
+  async function spotifyChanged() {
+    forgetTracks(true);
+    spotify = [];
+    if (!(await loadSpotify())) return;
+    if (!spotifySignedIn) {
+      if (forget((page) => isSpotify(page.id ?? ""))) route();
+      else arrows();
+    } else {
+      if (isSpotify(current().id ?? "")) refresh(true);
+      say(`Spotify connected. ${spotify.length} playlists.`);
+    }
+  }
+
+  async function spotifyClicked() {
+    try {
+      if (spotifySignedIn) {
+        await invoke("spotify_sign_out");
+        await spotifyChanged();
+      } else {
+        say("Finish signing in to Spotify in your browser.");
+        await invoke("spotify_sign_in");
+      }
+    } catch (error) {
+      console.warn("spotify sign-in failed:", error);
+      say(reason(error, "That did not work."));
+    }
+  }
+
+  window.__TAURI__.event.listen("spotify-failed", ({ payload }) => say(reason(payload, "Spotify sign-in failed.")));
+  window.__TAURI__.event.listen("spotify-changed", () => spotifyChanged());
 
   // ---- The row menu ----
 
@@ -944,7 +1051,14 @@
         art: cover(playlist.songs[0]?.cover), tint: hue(playlist.id) });
       return;
     }
-    const loading = note("Loading songs…");
+    const slow = isSpotify(page.id);
+    const loading = note(slow ? SPOTIFY_WAIT : "Loading songs…");
+    if (slow) {
+      loading.classList.add("va-waiting");
+      loading.setAttribute("role", "status");
+      const title = (page.card ?? spotify.find((it) => it.id === page.id))?.title;
+      if (title) loading.prepend(element("h2", { textContent: title }));
+    }
     view.append(loading);
     try {
       const found = await tracks(page.id);
@@ -1001,15 +1115,7 @@
   function deletePlaylist(playlist) {
     library.playlists = library.playlists.filter((it) => it !== playlist);
     // No history entry may lead back to it.
-    for (let i = history.length - 1; i >= 0; i -= 1) {
-      if (history[i].id !== playlist.id) continue;
-      history.splice(i, 1);
-      if (i <= position) position -= 1;
-    }
-    if (position < 0) {
-      history.unshift({ name: "home" });
-      position = 0;
-    }
+    forget((page) => page.id === playlist.id);
     changed();
     route();
   }
@@ -1168,4 +1274,5 @@
   renderSidebar();
   route();
   loadAccount().then(offerSignIn);
+  loadSpotify();
 })();

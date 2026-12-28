@@ -13,6 +13,7 @@ mod media;
 mod player;
 mod system_audio;
 mod shortcuts;
+mod spotify;
 mod wallpaper;
 
 use tauri::{
@@ -127,6 +128,10 @@ fn main() {
             youtube::account::account_add_client,
             youtube::account::account_playlists,
             youtube::spotify::spotify_import,
+            spotify::spotify_status,
+            spotify::spotify_sign_in,
+            spotify::spotify_sign_out,
+            spotify::library::spotify_playlists,
             youtube::api::yt_search,
             youtube::api::yt_home,
             youtube::api::yt_tracks,

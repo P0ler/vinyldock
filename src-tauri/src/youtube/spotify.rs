@@ -19,10 +19,11 @@ pub struct Imported {
     missed: usize,
 }
 
-struct Wanted {
-    title: String,
-    artists: String,
-    seconds: f64,
+/// A song as Spotify names it.
+pub(crate) struct Wanted {
+    pub title: String,
+    pub artists: String,
+    pub seconds: f64,
 }
 
 /// The id in a playlist's link or "spotify:playlist:…" address.
@@ -67,6 +68,14 @@ fn pick(wanted: &Wanted, mut found: Vec<Song>) -> Option<Song> {
     Some(found.swap_remove(at))
 }
 
+/// The same song on YouTube Music, or an error when it could not be asked.
+pub(crate) fn find(wanted: &Wanted) -> Result<Option<Song>, String> {
+    if wanted.title.trim().is_empty() {
+        return Ok(None);
+    }
+    Ok(pick(wanted, api::songs(&format!("{} {}", wanted.title, wanted.artists))?))
+}
+
 #[tauri::command(async)]
 pub fn spotify_import(link: String) -> Result<Imported, String> {
     let id = playlist_id(&link).ok_or("That is not a Spotify playlist link")?;
@@ -88,7 +97,7 @@ pub fn spotify_import(link: String) -> Result<Imported, String> {
         std::thread::scope(|scope| {
             let searches: Vec<_> = part
                 .iter()
-                .map(|w| scope.spawn(move || api::songs(&format!("{} {}", w.title, w.artists)).ok().and_then(|found| pick(w, found))))
+                .map(|w| scope.spawn(move || find(w).ok().flatten()))
                 .collect();
             songs.extend(searches.into_iter().filter_map(|s| s.join().ok().flatten()));
         });

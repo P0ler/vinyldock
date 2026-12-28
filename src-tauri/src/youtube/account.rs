@@ -61,7 +61,7 @@ fn client(app: &AppHandle) -> Option<Client> {
 }
 
 /// Encrypts for this Windows user, or undoes it.
-fn guard(data: &[u8], lock: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn guard(data: &[u8], lock: bool) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr().cast_mut() };
@@ -106,14 +106,23 @@ fn answer(sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result
     Err(format!("Google refused: {}", why.unwrap_or(status.as_str())))
 }
 
-fn random() -> Result<String, String> {
+pub(crate) fn random() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn challenge(verifier: &str) -> String {
+pub(crate) fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
+}
+
+/// Windows opens it in the default browser, with no shell to misread it.
+pub(crate) fn open_browser(url: &str) -> Result<(), String> {
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn()
+        .map_err(|e| format!("the browser did not open: {e}"))?;
+    Ok(())
 }
 
 /// What the browser brought back to our local address: the code, or a refusal.
@@ -136,10 +145,10 @@ fn reply(mut stream: TcpStream, words: &str) {
 }
 
 /// Waits for the browser to return, unless a newer attempt replaces this one.
-fn wait_for_code(listener: &TcpListener, state: &str, attempt: u64) -> Option<Result<String, String>> {
+pub(crate) fn wait_for_code(listener: &TcpListener, state: &str, latest: &AtomicU64, attempt: u64) -> Option<Result<String, String>> {
     listener.set_nonblocking(true).ok()?;
     let start = Instant::now();
-    while ATTEMPT.load(SeqCst) == attempt && start.elapsed() < WAIT {
+    while latest.load(SeqCst) == attempt && start.elapsed() < WAIT {
         let mut stream = match listener.accept() {
             Ok((stream, _)) => stream,
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
@@ -218,14 +227,10 @@ pub fn account_sign_in(app: AppHandle) -> Result<&'static str, String> {
         ],
     )
     .map_err(|e| e.to_string())?;
-    // Windows opens it in the default browser, with no shell to misread it.
-    std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url.as_str()])
-        .spawn()
-        .map_err(|e| format!("the browser did not open: {e}"))?;
+    open_browser(url.as_str())?;
     let attempt = ATTEMPT.fetch_add(1, SeqCst) + 1;
     std::thread::spawn(move || {
-        let Some(result) = wait_for_code(&listener, &state, attempt) else {
+        let Some(result) = wait_for_code(&listener, &state, &ATTEMPT, attempt) else {
             return;
         };
         let done = result.and_then(|code| {

@@ -327,8 +327,15 @@ fn shelf(shelf: &Value) -> Option<Shelf> {
 }
 
 /// The songs of an album, playlist or artist.
-#[tauri::command(async)]
-pub fn yt_tracks(app: AppHandle, id: String) -> Result<Page, String> {
+#[tauri::command]
+pub async fn yt_tracks(app: AppHandle, id: String) -> Result<Page, String> {
+    if let Some(uri) = id.strip_prefix("sp:") {
+        return crate::spotify::library::tracks(&app, uri).await;
+    }
+    tauri::async_runtime::spawn_blocking(move || tracks(app, id)).await.map_err(|e| e.to_string())?
+}
+
+fn tracks(app: AppHandle, id: String) -> Result<Page, String> {
     if let Some(own) = id.strip_prefix("my:") {
         return super::account::tracks(&app, own);
     }
