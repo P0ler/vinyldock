@@ -165,7 +165,7 @@
         ctx.filter = "blur(40px) brightness(0.55)";
         ctx.drawImage(art, x, (h - height) / 2, width, height);
         ctx.restore();
-        const fit = Math.min((h * 0.62) / art.naturalHeight, (w * 0.62) / art.naturalWidth, 2.2);
+        const fit = Math.min((h * 0.62) / art.naturalHeight, (w * 0.62) / art.naturalWidth, 3.5);
         const fw = art.naturalWidth * fit;
         const fh = art.naturalHeight * fit;
         ctx.drawImage(art, (w - fw) / 2, (h - fh) / 2, fw, fh);
