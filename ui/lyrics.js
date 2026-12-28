@@ -238,9 +238,9 @@
     tick();
   });
 
-  let romanize = false;
+  let romanize = true;
   try {
-    romanize = localStorage.getItem(ROMANIZE_KEY) === "1";
+    romanize = localStorage.getItem(ROMANIZE_KEY) !== "0";
   } catch (error) {
     console.warn("romanize setting not read:", error);
   }

@@ -40,7 +40,7 @@ fn pick<'a>(songs: &'a [Song], title: &str, artist: &str, album: &str) -> Option
     }
     let same = |s: &&Song| {
         let found = plain(&s.artist_name);
-        plain(&s.track_name) == title && !found.is_empty() && (found == artist || artist.starts_with(&found))
+        plain(&s.track_name) == title && !found.is_empty() && (found.starts_with(&artist) || artist.starts_with(&found))
     };
     let on_album = songs.iter().filter(same).find(|s| !album.is_empty() && plain(&s.collection_name) == album);
     on_album.or_else(|| songs.iter().find(same)).map(|s| s.artwork.as_str())
@@ -101,5 +101,7 @@ mod tests {
         assert_eq!(pick(&songs, "Cinnamon Girl", "Lana Del Rey", ""), Some("Single"));
         assert_eq!(pick(&songs, "Cinnamon Girl", "Somebody Else", ""), None);
         assert_eq!(pick(&songs, "", "Lana Del Rey", ""), None);
+        let duo = [song("Ashke", "Karan Aujla & Mxrci", "Duo")];
+        assert_eq!(pick(&duo, "Ashke", "Karan Aujla", ""), Some("Duo"));
     }
 }

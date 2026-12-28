@@ -3,8 +3,7 @@
 // old figure out and starts again. Load before themes.js.
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
-  const PER_FIGURE = 9;
-  const TRAVEL_MS = 230; // Time for a line to reach the next star.
+  const PER_FIGURE = 7;
   const APPEAR_MS = 260;
   const FADE_MS = 420;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,7 +37,7 @@
     const last = Math.max(words.length - 1, 1);
     return words.map((_, i) => {
       const along = words.length === 1 ? 0.5 : i / last;
-      const zig = i % 2 ? 0.17 : -0.05;
+      const zig = i % 2 ? 0.3 : -0.12; // Far apart, so neighbours never collide.
       return {
         x: clamp(0.84 - along * 0.68 + (next() - 0.5) * 0.08),
         y: clamp(0.12 + along * 0.55 + zig + (next() - 0.5) * 0.12),
@@ -79,7 +78,7 @@
     // Words that have been sung stay; seeking back removes the later ones.
     figure.born.length = Math.min(figure.born.length, index + 1);
     while (figure.born.length <= index) {
-      figure.born.push(reduced.matches ? 0 : now - (figure.born.length < index ? TRAVEL_MS + APPEAR_MS : 0));
+      figure.born.push(reduced.matches ? 0 : now - (figure.born.length < index ? APPEAR_MS : 0));
     }
   }
 
@@ -100,46 +99,62 @@
     ctx.stroke();
   }
 
+  // Four-point twinkle on the word being sung.
+  function sparkle(ctx, x, y, size) {
+    ctx.beginPath();
+    for (let point = 0; point < 8; point += 1) {
+      const angle = (point * Math.PI) / 4;
+      const reach = point % 2 ? size * 0.18 : size;
+      ctx.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+    }
+    ctx.fill();
+  }
+
   function drawFigure(ctx, w, h, shape, alpha) {
-    const top = h * 0.19;
-    const height = Math.max(h * 0.8 - top - 70, 120);
+    const top = h * 0.23;
+    const height = Math.max(h * 0.8 - top - 40, 120);
     const points = shape.points.map((p) => ({ x: p.x * w, y: top + p.y * height }));
     const count = shape.born.length;
+    if (count === 0) return;
     const now = performance.now();
-    const big = Math.max(22, Math.min(w * 0.03, h * 0.055, 52));
+    const size = Math.max(22, Math.min(w * 0.032, h * 0.056, 64));
+    ctx.strokeStyle = "#eef1ff";
+    ctx.lineWidth = 1.3;
+    for (let i = 1; i < count; i += 1) {
+      ctx.globalAlpha = alpha * Math.max(0.75 - (count - 1 - i) * 0.08, 0.28);
+      connect(ctx, points[i - 1], points[i], 1);
+    }
+    // The line runs ahead, arriving as the next word is sung.
+    if (count < points.length && !reduced.matches) {
+      const sung = (shape.words[count - 1].length + 2) * 115;
+      ctx.globalAlpha = alpha * 0.75;
+      connect(ctx, points[count - 1], points[count], clamp((now - shape.born[count - 1]) / sung));
+    }
     for (let i = 0; i < count; i += 1) {
       const age = count - 1 - i;
-      const since = now - shape.born[i];
-      const travel = i === 0 ? 1 : ease(since / TRAVEL_MS);
-      if (i > 0) {
-        ctx.globalAlpha = alpha * Math.max(0.7 - age * 0.08, 0.3);
-        ctx.strokeStyle = "#e9edff";
-        ctx.lineWidth = 1.2;
-        connect(ctx, points[i - 1], points[i], travel);
-      }
-      const shown = i === 0 ? ease(since / APPEAR_MS) : ease((since - TRAVEL_MS * 0.6) / APPEAR_MS);
+      const shown = ease((now - shape.born[i]) / APPEAR_MS);
       if (shown <= 0) continue;
       const { x, y } = points[i];
       const current = age === 0;
       ctx.save();
-      ctx.globalAlpha = alpha * shown;
-      ctx.shadowColor = "#bcd4ff";
-      ctx.shadowBlur = current ? 20 : 6;
+      ctx.globalAlpha = alpha * shown * Math.max(1 - age * 0.2, 0.35);
+      ctx.shadowColor = "#cfe0ff";
+      ctx.shadowBlur = current ? 22 : 6;
       ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(x, y, current ? 3.6 + 3 * (1 - shown) : 2.2, 0, Math.PI * 2);
-      ctx.fill();
-      // Older words shrink and dim, so the eye stays on the one being sung.
-      const size = current ? big : big * Math.max(0.68 - age * 0.04, 0.5);
-      ctx.font = `700 ${size}px ${FONT}`;
-      ctx.globalAlpha = alpha * shown * (current ? 1 : Math.max(0.72 - age * 0.1, 0.28));
-      ctx.shadowColor = current ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.8)";
-      ctx.shadowBlur = current ? 18 : 6;
+      if (current) sparkle(ctx, x, y, 8 + 10 * (1 - shown) + Math.sin(now / 130) * 1.5);
+      else sparkle(ctx, x, y, 4);
+      // Older words dim and soften; their size does not change.
+      ctx.globalAlpha = alpha * shown * (current ? 1 : Math.max(0.7 - (age - 1) * 0.2, 0.18));
+      if (age > 1) ctx.filter = `blur(${Math.min((age - 1) * 0.8, 2.4)}px)`;
+      ctx.font = `600 ${size}px ${FONT}`;
+      ctx.shadowColor = current ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.75)";
+      ctx.shadowBlur = current ? 16 : 8;
       const width = ctx.measureText(shape.words[i]).width;
-      const beside = x > w * 0.5 ? x - width - 14 : x + 14;
-      const left = Math.min(Math.max(beside, 16), Math.max(w - width - 16, 16));
+      const left = Math.min(Math.max(x - width / 2, 16), Math.max(w - width - 16, 16));
       ctx.textAlign = "left";
-      ctx.fillText(shape.words[i], left, y + size * 0.34 + (1 - shown) * 10, w - 32);
+      // Above the star in the upper half of the figure, below it in the lower.
+      const rise = shape.points[i].y < 0.5 ? -size * 0.55 : size * 1.05;
+      ctx.fillText(shape.words[i], left, y + rise + (1 - shown) * 10, w - 32);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -172,32 +187,41 @@
       }
     }
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
-    shade.addColorStop(0, "rgba(6,8,18,0.22)");
-    shade.addColorStop(1, "rgba(4,5,12,0.62)");
+    shade.addColorStop(0, "rgba(6,8,18,0.04)");
+    shade.addColorStop(1, "rgba(4,5,12,0.4)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
-    // Thin blue rim, like a lit screen edge.
+    rim(ctx, w, h, time);
+  }
+
+  // A thin lit line around the screen, like the laptop's edge in the reference.
+  function rim(ctx, w, h, time) {
+    const breathe = line?.playing && !reduced.matches ? 0.85 + 0.15 * Math.sin(time * 3) : 0.85;
     ctx.save();
-    ctx.strokeStyle = "rgba(90,160,255,0.85)";
+    ctx.beginPath();
+    // Windows rounds the window's own corners by about this much.
+    ctx.roundRect(1, 1, w - 2, h - 2, 8);
+    ctx.globalAlpha = breathe;
     ctx.shadowColor = "#3f8cff";
-    ctx.shadowBlur = 16;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, w - 2, h - 2);
+    ctx.shadowBlur = 9;
+    ctx.strokeStyle = "#6fb2ff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.restore();
   }
 
   function clock(ctx, w, h) {
     const now = new Date();
-    const size = Math.max(30, Math.min(h * 0.075, 68));
+    const size = Math.max(40, Math.min(w * 0.056, h * 0.13));
     ctx.save();
     ctx.textAlign = "center";
     ctx.fillStyle = "#fff";
     ctx.shadowColor = "rgba(0,0,0,0.6)";
     ctx.shadowBlur = 10;
-    ctx.font = `600 ${Math.max(11, size * 0.22)}px ${FONT}`;
-    ctx.fillText(now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), w / 2, 24);
+    ctx.font = `600 ${Math.max(11, size * 0.17)}px ${FONT}`;
+    ctx.fillText(now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), w / 2, 14 + size * 0.17);
     ctx.font = `700 ${size}px ${FONT}`;
-    ctx.fillText(now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }), w / 2, 28 + size);
+    ctx.fillText(now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }), w / 2, 14 + size * 1.05);
     ctx.restore();
   }
 
