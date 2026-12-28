@@ -199,21 +199,4 @@
   }
 
   window.VinylScenes = Object.assign(window.VinylScenes || {}, { cinema });
-
-  // Side chevrons step through the themes; the dock already skips songs.
-  for (const [id, step, glyph, label] of [["vd-prev-theme", -1, "‹", "Previous theme"], ["vd-next-theme", 1, "›", "Next theme"]]) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.id = id;
-    button.className = "vd-side";
-    button.textContent = glyph;
-    button.setAttribute("aria-label", label);
-    button.addEventListener("click", () => {
-      // The picker's theme buttons are the first group in its panel.
-      const themes = [...document.querySelectorAll("#vd-panel section:nth-of-type(1) .vd-choice")];
-      const at = themes.findIndex((choice) => choice.getAttribute("aria-pressed") === "true");
-      themes[(at + step + themes.length) % themes.length]?.click();
-    });
-    document.body.append(button);
-  }
 })();

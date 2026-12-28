@@ -8,6 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -26,6 +27,8 @@ const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 const DATA: &str = "https://www.googleapis.com/youtube/v3";
 const WAIT: Duration = Duration::from_secs(300);
 const MOST_PAGES: usize = 20;
+/// YouTube's number for its "Music" category.
+const MUSIC_CATEGORY: &str = "10";
 
 /// Only the latest press of the sign-in button is waited for.
 static ATTEMPT: AtomicU64 = AtomicU64::new(0);
@@ -307,12 +310,19 @@ fn card(id: &str, title: &str, subtitle: String, cover: String) -> Card {
 #[tauri::command(async)]
 pub fn account_playlists(app: AppHandle) -> Result<Vec<Card>, String> {
     let found = listed(&app, "playlists", &[("part", "snippet,contentDetails"), ("mine", "true")])?;
-    let mut cards = vec![card("LL", "Liked on YouTube", "YouTube".into(), String::new())];
-    cards.extend(found.iter().filter_map(|item| {
+    let mut cards = vec![card("LL", "Liked music", "From your YouTube likes".into(), String::new())];
+    // A playlist of videos with no music among them is left out.
+    for item in &found {
         let snippet = &item["snippet"];
-        let count = item["contentDetails"]["itemCount"].as_u64().unwrap_or(0);
-        Some(card(item["id"].as_str()?, snippet["title"].as_str()?, format!("{count} songs"), thumbnail(snippet)))
-    }));
+        let (Some(id), Some(title)) = (item["id"].as_str(), snippet["title"].as_str()) else {
+            continue;
+        };
+        let count = songs_of(&app, id)?.len();
+        if count > 0 {
+            let words = if count == 1 { "1 song".into() } else { format!("{count} songs") };
+            cards.push(card(id, title, words, thumbnail(snippet)));
+        }
+    }
     Ok(cards)
 }
 
@@ -331,8 +341,8 @@ fn length(text: &str) -> f64 {
     total
 }
 
-/// The songs of one of the user's own lists. `id` comes without "my:".
-pub fn tracks(app: &AppHandle, id: &str) -> Result<Page, String> {
+/// The music in one of the user's lists; other videos are passed over.
+fn songs_of(app: &AppHandle, id: &str) -> Result<Vec<Song>, String> {
     let items = listed(app, "playlistItems", &[("part", "snippet"), ("playlistId", id)])?;
     let mut songs: Vec<Song> = items
         .iter()
@@ -349,17 +359,28 @@ pub fn tracks(app: &AppHandle, id: &str) -> Result<Page, String> {
             })
         })
         .collect();
-    // Lists do not say how long their videos are.
+    // Lists do not say how long their videos are, or what kind.
+    let mut music = HashSet::new();
     for part in songs.chunks_mut(50) {
         let ids = part.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(",");
-        let videos = listed(app, "videos", &[("part", "contentDetails"), ("id", &ids)])?;
+        let videos = listed(app, "videos", &[("part", "contentDetails,snippet"), ("id", &ids)])?;
         for song in part {
             let video = videos.iter().find(|v| v["id"].as_str() == Some(&song.id));
             song.duration = video.and_then(|v| v["contentDetails"]["duration"].as_str()).map_or(0.0, length);
+            if video.is_some_and(|v| v["snippet"]["categoryId"] == MUSIC_CATEGORY) {
+                music.insert(song.id.clone());
+            }
         }
     }
+    songs.retain(|song| music.contains(&song.id));
+    Ok(songs)
+}
+
+/// `id` comes without "my:".
+pub fn tracks(app: &AppHandle, id: &str) -> Result<Page, String> {
+    let songs = songs_of(app, id)?;
     let title = match id {
-        "LL" => "Liked on YouTube".to_string(),
+        "LL" => "Liked music".to_string(),
         _ => listed(app, "playlists", &[("part", "snippet"), ("id", id)])?
             .first()
             .and_then(|p| p["snippet"]["title"].as_str())
@@ -367,7 +388,7 @@ pub fn tracks(app: &AppHandle, id: &str) -> Result<Page, String> {
             .to_string(),
     };
     let cover = songs.first().map(|s| s.cover.clone()).unwrap_or_default();
-    Ok(Page { title, subtitle: format!("{} songs", songs.len()), cover, songs })
+    Ok(Page { title, subtitle: "YouTube".into(), cover, songs })
 }
 
 #[cfg(test)]

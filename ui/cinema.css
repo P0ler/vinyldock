@@ -58,6 +58,4 @@ body[data-theme="cinema"] {
     transition: opacity 0.2s, background 0.2s;
   }
   .vd-side:hover, .vd-side:focus-visible { opacity: 1; background: #ffffff24; }
-  #vd-prev-theme { left: 26px; }
-  #vd-next-theme { right: 26px; }
 }

@@ -52,8 +52,6 @@ body[data-theme="stardust"] {
     transition: opacity 0.4s, background 0.2s;
   }
   .vd-side:hover { background: #ffffff24; }
-  #vd-prev-theme { left: 26px; }
-  #vd-next-theme { right: 26px; }
   #vd-open { top: 18px; right: 26px; transition: opacity 0.4s; }
 }
 
