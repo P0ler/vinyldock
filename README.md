@@ -2,9 +2,25 @@
 
 Now-playing themes, synced lyrics and audio effects for Windows. Built with Tauri and Rust.
 
-> **Work in progress.** The app shows the current song with synced lyrics, a floating lyric pill, visual themes, share cards, a local MP3/FLAC player with effects, and effects on other apps through a virtual audio cable. Live wallpaper, video backdrops, the player and the effects on other apps have not been tried by hand. There is no installer download yet. To find full-size cover art, the song title and artist are sent to the iTunes Search API.
+> **Work in progress.** The app shows the current song with synced lyrics, a floating lyric pill, visual themes, share cards, a local MP3/FLAC player with effects, and effects on other apps through a virtual audio cable. Live wallpaper, video backdrops, the player and the effects on other apps have not been tried by hand. To find full-size cover art, the song title and artist are sent to the iTunes Search API.
 
-## Run it
+## Download
+
+Get `vinyldock.exe` from the [latest release](https://github.com/P0ler/vinyldock/releases/latest) and run it; there is nothing to install. It needs Windows 10 or 11 with the WebView2 runtime (included with Windows 11). The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
+
+## Themes
+
+Taken from the running app.
+
+| Cinematic Glass | Kinetic Stardust |
+|---|---|
+| ![Cinematic Glass](docs/screenshots/cinema.jpg) | ![Kinetic Stardust](docs/screenshots/stardust.jpg) |
+| **Constellation** | **Kinetic Stage** |
+| ![Constellation](docs/screenshots/constellation.jpg) | ![Kinetic Stage](docs/screenshots/kinetic.jpg) |
+| **Matte Glass** | |
+| ![Matte Glass](docs/screenshots/matte.jpg) | |
+
+## Run from source
 
 ```powershell
 .\scripts\dev.ps1
