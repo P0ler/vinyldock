@@ -1,5 +1,6 @@
 // Kinetic Stage: one huge word at a time over the cover art, in a few different
-// looks, in the manner of a "party mode" lyric video. Load before themes.js.
+// looks, in the manner of a "party mode" lyric video. Each song gets one of
+// several styles: its own looks, lettering and way of arriving. Load before themes.js.
 (() => {
   const BLOCK = '"Segoe UI Black", "Arial Black", sans-serif';
   const ROUND = '"Arial Rounded MT Bold", "Segoe UI Variable Display", "Segoe UI", sans-serif';
@@ -38,6 +39,31 @@
     const found = sizes.findIndex((size) => (at -= size) < 0);
     return found < 0 ? list.length - 1 : found;
   }
+
+  // ---- A style for each song ----
+
+  const NARROW = '"Bahnschrift SemiBold Condensed", "Bahnschrift", "Segoe UI", sans-serif';
+  const POSTER = 'Impact, "Segoe UI Black", sans-serif';
+  const SERIF = 'Georgia, "Times New Roman", serif';
+  const STYLES = [
+    { looks: ["soft", "block", "card", "split"], heavy: BLOCK, gentle: ROUND, enter: "pop" },
+    { looks: ["outline", "echo", "soft"], heavy: NARROW, gentle: ROUND, enter: "zoom" },
+    { looks: ["marker", "block", "echo"], heavy: POSTER, gentle: POSTER, enter: "slide" },
+    { looks: ["soft", "echo", "outline"], heavy: SERIF, gentle: SERIF, enter: "rise", italic: true },
+    { looks: ["card", "split", "marker"], heavy: BLOCK, gentle: ROUND, enter: "drop" },
+    { looks: ["outline", "block", "soft"], heavy: POSTER, gentle: NARROW, enter: "swing" },
+  ];
+  let song = "";
+  let chosen = 0;
+  window.addEventListener("vinyldock:track", ({ detail }) => {
+    const name = detail ? `${detail.title}|${detail.artist}` : "";
+    if (!name || name === song) return;
+    song = name;
+    const hash = [...name].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) >>> 0, 7);
+    let next = hash % STYLES.length;
+    if (next === chosen) next = (next + 1) % STYLES.length; // Never the same twice running.
+    chosen = next;
+  });
 
   // ---- Colours, taken from the cover through wave.js ----
 
@@ -143,14 +169,14 @@
   const LOOKS = {
     block(ctx, { word, w, h, seed }) {
       const text = word.toUpperCase();
-      const size = fit(ctx, text, BLOCK, 900, w * 0.68, h * 0.34);
+      const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.68, h * 0.34);
       ctx.rotate((noise(seed) - 0.5) * 0.09);
       slab(ctx, text, size);
       return [ctx.measureText(text).width / 2, size * 0.45];
     },
     card(ctx, { word, w, h, seed }) {
       const text = word.toUpperCase();
-      const size = fit(ctx, text, BLOCK, 900, w * 0.56, h * 0.27);
+      const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.56, h * 0.27);
       const width = Math.max(ctx.measureText(text).width + size * 0.6, size * 1.7);
       ctx.rotate((noise(seed) - 0.5) * 0.12);
       card(ctx, width, size * 1.35, cardColor(seed), seed);
@@ -160,17 +186,19 @@
     },
     // Lower case and glowing, the word before above it and the next one below.
     soft(ctx, { word, before, after, w, h }) {
-      const size = fit(ctx, word, ROUND, 800, w * 0.55, h * 0.22);
+      const { gentle, italic } = STYLES[chosen];
+      const slant = italic ? "italic " : "";
+      const size = fit(ctx, word, gentle, `${slant}800`, w * 0.55, h * 0.22);
       ctx.shadowColor = "rgba(255,255,255,0.55)";
       ctx.shadowBlur = size * 0.16;
       ctx.fillStyle = "#fff";
       ctx.fillText(word, 0, 0);
       ctx.shadowBlur = 0;
-      ctx.font = `800 ${size * 0.55}px ${ROUND}`;
+      ctx.font = `${slant}800 ${size * 0.55}px ${gentle}`;
       ctx.fillStyle = "rgba(255,255,255,0.55)";
       if (before) ctx.fillText(before, size * 0.12, -size * 0.72);
       if (after) {
-        ctx.font = `800 ${size * 0.95}px ${ROUND}`;
+        ctx.font = `${slant}800 ${size * 0.95}px ${gentle}`;
         ctx.filter = `blur(${size * 0.035}px)`;
         ctx.fillStyle = "rgba(255,255,255,0.38)";
         ctx.fillText(after, size * 0.3, size * 0.82);
@@ -184,7 +212,7 @@
       const half = Math.ceil(letters.length / 2);
       const left = letters.slice(0, half).join("");
       const right = letters.slice(half).join("");
-      const size = fit(ctx, letters.join(""), BLOCK, 900, w * 0.58, h * 0.3);
+      const size = fit(ctx, letters.join(""), STYLES[chosen].heavy, 900, w * 0.58, h * 0.3);
       const stack = [...(before || "♪").toUpperCase().replace(/\s+/g, "")].slice(0, 7);
       const gap = size * 0.34;
       const widths = [left, right].map((part) => ctx.measureText(part).width);
@@ -208,12 +236,73 @@
     },
   };
 
-  // A whole line keeps to the soft look, or mixes the loud ones word by word.
+  // Hollow copies above and below a solid word, like a neon sign repeated.
+  LOOKS.outline = (ctx, { word, w, h }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.66, h * 0.28);
+    ctx.lineWidth = Math.max(1.5, size * 0.018);
+    ctx.strokeStyle = extrude();
+    for (const step of [-2, -1, 1, 2]) {
+      ctx.globalAlpha = Math.abs(step) === 1 ? 0.75 : 0.35;
+      ctx.strokeText(text, 0, step * size * 0.88);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = extrude();
+    ctx.shadowBlur = size * 0.2;
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text, 0, 0);
+    return [ctx.measureText(text).width / 2, size * 1.6];
+  };
+  // A highlighter stroke sweeps across behind the word.
+  LOOKS.marker = (ctx, { word, w, h, seed, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.62, h * 0.28);
+    const width = ctx.measureText(text).width + size * 0.4;
+    ctx.rotate(-0.04 - noise(seed) * 0.05);
+    ctx.fillStyle = extrude();
+    ctx.fillRect(-width / 2, -size * 0.1, width * ease(age / 240), size * 0.6);
+    ctx.shadowColor = "#000b";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text, 0, 0);
+    return [width / 2, size * 0.55];
+  };
+  // Fainter copies trail behind the word and close up on it.
+  LOOKS.echo = (ctx, { word, w, h, age }) => {
+    const { heavy, italic } = STYLES[chosen];
+    const size = fit(ctx, word, heavy, `${italic ? "italic " : ""}900`, w * 0.6, h * 0.3);
+    const spread = size * (0.16 + 0.5 * (1 - ease(age / 420)));
+    for (let i = 3; i >= 1; i -= 1) {
+      ctx.fillStyle = extrude();
+      ctx.globalAlpha = 0.5 / i;
+      ctx.fillText(word, i * spread * 0.45, -i * spread);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fff";
+    ctx.shadowColor = "#0009";
+    ctx.shadowBlur = 20;
+    ctx.fillText(word, 0, 0);
+    return [ctx.measureText(word).width / 2, size * 0.9];
+  };
+
+  // Where a word starts from, `left` falling from 1 to 0 as it arrives.
+  const ENTRIES = {
+    pop: (ctx, left, t) => ctx.scale(0.62 + 0.38 * pop(t), 0.62 + 0.38 * pop(t)),
+    zoom: (ctx, left) => ctx.scale(1 + left * 0.9, 1 + left * 0.9),
+    slide: (ctx, left, t, w) => ctx.translate(left * w * 0.22, 0),
+    rise: (ctx, left, t, w, h) => ctx.translate(0, left * h * 0.09),
+    drop: (ctx, left, t, w, h) => ctx.translate(0, (pop(t) - 1) * h * 0.3),
+    swing: (ctx, left) => ctx.rotate(-left * 0.28),
+  };
+
+  // A whole line keeps to one gentle look, or mixes the others word by word.
   function look(list, index, seed) {
-    if (Math.floor(noise(seed) * 3) === 0) return "soft";
+    const { looks } = STYLES[chosen];
+    if (looks.includes("soft") && Math.floor(noise(seed) * 3) === 0) return "soft";
     const roll = noise(seed + index * 7 + 1);
-    if (index > 0 && [...list[index]].length >= 4 && roll < 0.14) return "split";
-    return roll < 0.45 ? "card" : "block";
+    // Splitting needs a word before and letters enough to break.
+    const loud = looks.filter((name) => name !== "soft" && (name !== "split" || (index > 0 && [...list[index]].length >= 4)));
+    return loud[Math.floor(roll * loud.length)] ?? "block";
   }
 
   let key = "";
@@ -255,20 +344,21 @@
 
     const seed = Math.round(line.startMs / 10);
     const style = look(list, index, seed);
-    const enter = reduced.matches ? 1 : age / 190;
+    const enter = reduced.matches ? 1 : clamp(age / (STYLES[chosen].enter === "pop" ? 190 : 260));
     ctx.save();
     ctx.translate(w / 2, cy);
-    const zoom = (0.62 + 0.38 * pop(enter)) * (1 + Math.min(age, 2000) * 0.000018);
+    ENTRIES[STYLES[chosen].enter](ctx, 1 - ease(enter), enter, w, h);
+    const zoom = 1 + Math.min(age, 2000) * 0.000018;
     ctx.scale(zoom * (style === "soft" ? 1 : 0.92), zoom);
     ctx.globalAlpha = ease(enter * 1.6);
     if (enter < 0.6) ctx.filter = `blur(${(0.6 - enter) * 14}px)`;
     const [halfWidth, halfHeight] = LOOKS[style](ctx, {
-      word: list[index], before: list[index - 1], after: list[index + 1], w, h, seed: seed + index,
+      word: list[index], before: list[index - 1], after: list[index + 1], w, h, seed: seed + index, age: reduced.matches ? 1e4 : age,
     });
     ctx.restore();
 
     // In the loud looks the words just sung sit in a small card above.
-    if (style === "block" || style === "card") {
+    if (style === "block" || style === "card" || style === "marker") {
       const before = list.slice(Math.max(index - 2, 0), index).join(" ");
       const size = Math.max(14, Math.min(w * 0.022, 30));
       const x = w / 2 - (noise(seed + index) - 0.2) * halfWidth * 0.7;
