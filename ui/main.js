@@ -75,7 +75,7 @@ function render(track) {
   $("title").textContent = track?.title || "Nothing playing";
   $("artist").textContent = track
     ? track.artist
-    : "Play a song in Spotify, Apple Music or a browser.";
+    : "Search for a song to start.";
   $("source").textContent = track ? sourceName(track.app) : "";
   durationMs = track?.durationMs ?? 0;
   positionMs = track?.positionMs ?? 0;

@@ -1,0 +1,182 @@
+/* The lyrics page (lyricspage.js). Covers the window above the player bar:
+   over the edge wave (z 18), under the bar (z 21) and the window buttons
+   (z 23). Load after the theme, dock and app styles. */
+
+#lp {
+  position: fixed;
+  inset: 0 0 var(--bar, 88px);
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  text-align: left;
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  background: linear-gradient(180deg, transparent, #090a0bb3 55%, #090a0bf5) var(--lp-tint, #172b47);
+  transition: background-color 0.5s;
+}
+#lp[hidden] { display: none; }
+/* A theme paints behind the page, so the page gets out of its way. */
+#lp.lp-theme { background: none; transition: none; }
+#lp.lp-theme .lp-body { display: none; }
+
+/* ---- Header ---- */
+
+#lp .lp-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 76px;
+  /* The right side stays clear of the window buttons. */
+  padding: 8px 150px 8px 48px;
+}
+#lp .lp-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  pointer-events: none; /* So the title drags the window too. */
+}
+#lp .lp-chips { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; min-width: 0; }
+
+#lp button.lp-chip {
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 999px;
+  background: #00000059;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+#lp button.lp-chip:hover { background: #000000a6; filter: none; }
+#lp button.lp-chip[aria-pressed="true"] { background: #fff; color: #000; }
+
+#lp button.lp-collapse {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffffd9;
+  cursor: pointer;
+}
+#lp button.lp-collapse:hover { background: #ffffff1f; color: #fff; filter: none; }
+#lp .lp-collapse svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 2px #000a);
+}
+#lp button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Constellation draws its clock at the top centre: the chips go below it. */
+#lp[data-choice="constellation"] .lp-chips {
+  position: absolute;
+  top: max(96px, min(17vh, 7.500vw));
+  left: 48px;
+  right: 48px;
+}
+#lp[data-choice="constellation"] .lp-collapse { margin-left: auto; }
+
+/* ---- Classic ---- */
+
+#lp .lp-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 64px;
+  padding: 36px 40px 0 50px;
+}
+
+#lp .lp-side {
+  --lp-cover: max(120px, min(35vw, 100vh - var(--bar, 88px) - 272px));
+  width: var(--lp-cover);
+  min-width: 0;
+}
+#lp .lp-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #ffffff14;
+  box-shadow: 0 16px 48px #0009;
+}
+#lp .lp-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#lp .lp-cover img[hidden] { display: none; }
+#lp .lp-side p { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#lp .lp-side .lp-title { margin-top: 18px; font-size: 1.4rem; font-weight: 700; }
+#lp .lp-side .lp-artist { margin-top: 2px; font-size: 0.85rem; color: #ffffffd9; }
+
+#lp-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  container-type: size;
+  outline: none;
+  mask-image: linear-gradient(transparent, #000 24px, #000 calc(100% - 48px), transparent);
+}
+#lp-lines {
+  position: relative;
+  max-width: 900px;
+  /* Room for the last line to reach a quarter from the top. */
+  padding: 8px 4px 75cqh;
+}
+
+#lp .lp-line {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0.5em 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  filter: none;
+  color: #ffffffa6;
+  font: inherit;
+  font-size: clamp(1.25rem, 2.45vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: color 0.25s;
+}
+#lp button.lp-line { cursor: pointer; }
+#lp button.lp-line:hover { color: #fff; filter: none; text-decoration: underline; text-decoration-thickness: 2px; }
+#lp .lp-line.lp-current { color: #fff; }
+#lp .lp-plain { color: #ffffffe6; padding: 0.3em 0; }
+#lp-lines .lp-note { margin: 0; padding: 0.5em 0; color: #ffffffb3; font-size: 1.25rem; font-weight: 700; }
+
+@media (max-width: 760px) {
+  #lp .lp-head { flex-wrap: wrap; row-gap: 6px; padding: 40px 16px 8px; }
+  #lp .lp-head h2 { flex: 1; }
+  #lp .lp-chips { order: 1; flex-basis: 100%; }
+  #lp .lp-body { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 0; }
+  #lp .lp-side { display: none; }
+  #lp[data-choice="constellation"] .lp-chips { position: static; }
+}
+
+/* While open the bar stays, even in the themes that hide it when idle. */
+html body.lv-open[data-theme] main { opacity: 1 !important; pointer-events: auto !important; }
+html body.lv-open #tb-buttons { opacity: 1 !important; pointer-events: auto !important; }
+html body.lv-open { cursor: auto !important; }
+body.lv-open .vd-side { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #lp, #lp .lp-line { transition: none; }
+}
