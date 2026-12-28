@@ -312,7 +312,9 @@
 
   function kinetic(ctx, w, h, time) {
     const list = line ? words() : [];
-    const index = list.length ? (reduced.matches ? list.length - 1 : current(list)) : -1;
+    let index = list.length ? (reduced.matches ? list.length - 1 : current(list)) : -1;
+    // A small clock correction must not flip back to the word before.
+    if (key === `${line?.startMs}|${index + 1}`) index += 1;
     const next = list.length ? `${line.startMs}|${index}` : "";
     const now = performance.now();
     if (next !== key) {

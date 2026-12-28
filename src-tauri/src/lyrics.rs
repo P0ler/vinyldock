@@ -2,6 +2,7 @@
 
 use crate::wordsync::{self, Word};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,6 +14,9 @@ const SAME_RECORDING_SECS: f64 = 2.0;
 /// Search results further off than this are a different version of the song.
 const MAX_DRIFT_SECS: f64 = 10.0;
 const MAX_CACHED_TRACKS: usize = 500;
+/// Uploads agree on timing when their shared lines typically start this close.
+const SAME_TIMING_MS: i64 = 700;
+const MIN_SHARED_LINES: usize = 3;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -156,28 +160,58 @@ fn to_lyrics(record: &Record) -> Option<Lyrics> {
     Some(Lyrics { synced, lines })
 }
 
-/// The best search result: the closest length, preferring synced lyrics among
-/// those of the same recording. `duration_secs` is 0 when unknown.
-fn choose(records: &[Record], duration_secs: i64) -> Option<&Record> {
-    let rank = |record: &Record| {
-        let drift = match (duration_secs > 0, record.duration) {
-            (false, _) => 0.0,
-            (true, Some(d)) => (d - duration_secs as f64).abs(),
-            (true, None) => return None,
-        };
-        let unsynced = !has_text(&record.synced_lyrics);
-        let other = drift > SAME_RECORDING_SECS;
-        let by_line = other || !record.has_word_sync;
-        (drift <= MAX_DRIFT_SECS).then_some((other, by_line, unsynced, drift))
+/// When each line is first sung, keyed by its words.
+fn timings(record: &Record) -> BTreeMap<String, i64> {
+    let mut first = BTreeMap::new();
+    for line in parse_lrc(record.synced_lyrics.as_deref().unwrap_or("")) {
+        let words: String = line.text.chars().filter(|c| c.is_alphanumeric()).collect();
+        if let (Some(at), false) = (line.time_ms, words.is_empty()) {
+            first.entry(words.to_lowercase()).or_insert(at);
+        }
+    }
+    first
+}
+
+/// Whether two uploads place the lines they share at the same moments.
+fn agrees(a: &BTreeMap<String, i64>, b: &BTreeMap<String, i64>) -> bool {
+    let mut gaps: Vec<i64> = a
+        .iter()
+        .filter_map(|(words, at)| b.get(words).map(|other| at - other))
+        .collect();
+    gaps.sort_unstable();
+    gaps.len() >= MIN_SHARED_LINES && gaps[gaps.len() / 2].abs() <= SAME_TIMING_MS
+}
+
+/// The best record of those about the right length. Uploads are made by hand and
+/// some are seconds off, so the timing most others agree with comes first; then
+/// the closest length, preferring word timings and synced lyrics.
+/// `duration_secs` is 0 when unknown.
+fn choose<'a>(records: &[&'a Record], duration_secs: i64) -> Option<&'a Record> {
+    let drift = |record: &Record| match (duration_secs > 0, record.duration) {
+        (false, _) => Some(0.0),
+        (true, Some(d)) => Some((d - duration_secs as f64).abs()).filter(|d| *d <= MAX_DRIFT_SECS),
+        (true, None) => None,
     };
-    records
+    let fitting: Vec<_> = records
         .iter()
         .filter(|r| has_text(&r.synced_lyrics) || has_text(&r.plain_lyrics))
-        .filter_map(|r| rank(r).map(|key| (key, r)))
-        .min_by(|(a, _), (b, _)| {
-            (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)).then(a.3.total_cmp(&b.3))
+        .filter_map(|&r| drift(r).map(|d| (r, d, timings(r))))
+        .collect();
+    fitting
+        .iter()
+        .map(|(record, drift, own)| {
+            let support = fitting.iter().filter(|(_, _, other)| agrees(own, other)).count();
+            let other_recording = *drift > SAME_RECORDING_SECS;
+            let key = (
+                !has_text(&record.synced_lyrics),
+                Reverse(support),
+                other_recording,
+                other_recording || !record.has_word_sync,
+            );
+            (key, *drift, *record)
         })
-        .map(|(_, record)| record)
+        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(_, _, record)| record)
 }
 
 /// GET with URL-encoded parameters. `None` means LRCLIB has no such record.
@@ -208,7 +242,7 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
         .build()
         .into();
     let mut params = vec![("track_name", title.as_str()), ("artist_name", artist)];
-    let mut exact_found = None;
+    let mut exact_record = None;
 
     if *seconds > 0 {
         let duration = seconds.to_string();
@@ -218,11 +252,10 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
         }
         exact.push(("duration", &duration));
         if let Ok(Some(record)) = request::<Record>(&agent, "get", &exact) {
-            let found = to_lyrics(&record);
-            if record.instrumental || (found.is_some() && record.has_word_sync) {
-                return Ok(found);
+            if record.instrumental {
+                return Ok(to_lyrics(&record));
             }
-            exact_found = found;
+            exact_record = Some(record);
         }
     }
 
@@ -232,17 +265,13 @@ fn fetch((title, artist, album, seconds): &Key) -> Result<Option<Lyrics>, String
     let records = match records {
         Ok(records) => records.unwrap_or_default(),
         // The exact answer is still good if only the wider search failed.
-        Err(error) => return exact_found.map(Some).ok_or(error),
+        Err(error) => {
+            return exact_record.as_ref().and_then(to_lyrics).map(Some).ok_or(error);
+        }
     };
-    let best = choose(&records, *seconds);
-    // Swap the exact answer only for word timings of the same recording.
-    let better = best.filter(|r| {
-        r.has_word_sync && r.duration.is_some_and(|d| (d - *seconds as f64).abs() <= SAME_RECORDING_SECS)
-    });
-    if exact_found.is_some() && better.is_none() {
-        return Ok(exact_found);
-    }
-    Ok(better.or(best).and_then(to_lyrics).or(exact_found))
+    // The exact answer is one candidate among the others: it can be the odd one out.
+    let candidates: Vec<&Record> = exact_record.iter().chain(&records).collect();
+    Ok(choose(&candidates, *seconds).and_then(to_lyrics))
 }
 
 /// Lyrics for a track, or `None` when LRCLIB has none.
@@ -319,13 +348,26 @@ mod tests {
     }
 
     #[test]
+    fn outvotes_an_upload_with_odd_timing() {
+        let at = |s: u32| format!("[00:{s:02}]one\n[00:{:02}]two\n[00:{:02}]three", s + 3, s + 6);
+        let records = [
+            record(200.0, &at(10), ""),
+            record(203.0, &at(16), ""),
+            record(203.0, &at(16), ""),
+        ];
+        let all: Vec<&Record> = records.iter().collect();
+        assert_eq!(choose(&all, 200).and_then(|r| r.duration), Some(203.0));
+    }
+
+    #[test]
     fn chooses_by_duration_then_sync() {
         let records = [
             record(208.0, "[00:01]far", ""),
             record(200.0, "", "plain"),
             record(201.0, "[00:01]near", ""),
         ];
-        let pick = |secs| choose(&records, secs).and_then(|r| r.duration);
+        let all: Vec<&Record> = records.iter().collect();
+        let pick = |secs| choose(&all, secs).and_then(|r| r.duration);
         assert_eq!(pick(200), Some(201.0));
         assert_eq!(pick(205), Some(208.0));
         assert_eq!(pick(300), None);
