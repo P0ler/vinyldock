@@ -1,28 +1,22 @@
 // Luna: the line being sung on the left, the sung word jumping larger, and the
-// cover in a white halo on the right. The backdrop moves between grey silk, a
-// mirror-ball party and near dark, each with its own lettering. Load before themes.js.
+// cover in a white halo on the right, over silk in the cover's own colours. Each
+// song has its own folds and lettering. Load before themes.js.
 (() => {
   const FONT = '"Inter", "Segoe UI Variable Display", "Segoe UI", "Arial", sans-serif';
   const LINE_IN_MS = 380;
-  const SWITCH_MS = 800;
-  const SCENE_MS = 8000; // About how long each backdrop stays.
-  const SCENES = ["silk", "party", "silk", "dark"];
+  const TINT_MS = 900;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const clamp = (t) => Math.min(Math.max(t, 0), 1);
   const ease = (t) => 1 - (1 - clamp(t)) ** 3;
-  const noise = (n) => {
-    const x = Math.sin(n * 127.1 + 11.7) * 43758.5453;
-    return x - Math.floor(x);
-  };
-
   let line = null; // { text, words, startMs, endMs, positionMs, playing, nextText }
   let before = ""; // The line sung last.
   let receivedAt = 0;
   let lineAt = 0;
-  let scene = "silk";
-  let last = "silk"; // The backdrop being left.
-  let sceneAt = -1e9;
+  // What this song looks like: how its folds lie, and hollow or solid letters.
+  let look = { seed: 0.3, hollow: false };
+  // Each sung word lifts the silk for a moment.
+  const beat = { drive: 0, swell: 0, at: 0, word: "" };
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
     const next = detail?.text ? detail : null;
@@ -30,8 +24,6 @@
     if (next && next.startMs !== line?.startMs) {
       before = line?.text ?? "";
       lineAt = receivedAt;
-      const wanted = SCENES[Math.floor(next.startMs / SCENE_MS) % SCENES.length];
-      if (wanted !== scene) [last, scene, sceneAt] = [scene, wanted, receivedAt];
     }
     line = next;
   });
@@ -42,8 +34,17 @@
     if (!name || name === song) return;
     song = name;
     before = "";
-    [last, scene, sceneAt] = [scene, "silk", performance.now()];
+    let mix = 2166136261;
+    for (const char of name) mix = Math.imul(mix ^ char.codePointAt(0), 16777619) >>> 0;
+    look = { seed: (mix % 1000) / 1000, hollow: mix % 3 === 0 };
   });
+
+  function pulse(now) {
+    const passed = Math.min(now - beat.at, 100);
+    beat.at = now;
+    beat.drive *= Math.exp(-passed / 320);
+    beat.swell += (beat.drive - beat.swell) * (1 - Math.exp(-passed / 110));
+  }
 
   // ---- Backdrops ----
 
@@ -54,15 +55,41 @@
   const silkCtx = small.getContext("2d");
   const cloth = silkCtx.createImageData(small.width, small.height);
 
-  // Folds of grey cloth hanging and slowly moving. `bright` is 0 to 1.
-  function silk(ctx, w, h, time, bright) {
+  // The cover's two colours, eased from the last song's to this one's.
+  let tint = ["#ffffff", "#cfd6e6"];
+  let oldTint = tint;
+  let tintAt = -1e9;
+
+  function colour(now) {
+    const wanted = window.VinylAccent ?? tint;
+    if (String(wanted) !== String(tint)) [oldTint, tint, tintAt] = [tint, wanted, now];
+    const mixed = clamp((now - tintAt) / TINT_MS);
+    silkCtx.save();
+    silkCtx.globalCompositeOperation = "color";
+    for (const [pair, alpha] of [[oldTint, 0.85], [tint, 0.85 * mixed]]) {
+      const across = silkCtx.createLinearGradient(0, 0, small.width, small.height);
+      across.addColorStop(0, pair[0]);
+      across.addColorStop(1, pair[1]);
+      silkCtx.globalAlpha = alpha;
+      silkCtx.fillStyle = across;
+      silkCtx.fillRect(0, 0, small.width, small.height);
+    }
+    silkCtx.restore();
+  }
+
+  // Folds of cloth hanging and slowly moving. `bright` is 0 to 1 or a little over.
+  function silk(ctx, w, h, time, bright, now) {
     const { data } = cloth;
-    const t = time * 1.6;
+    const t = time * 1.6 + look.seed * 40;
+    const turn = (look.seed - 0.5) * 2.2;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
     let i = 0;
     for (let y = 0; y < small.height; y += 1) {
-      const v = (y / small.height) * 1.8;
       for (let x = 0; x < small.width; x += 1) {
-        const u = (x / small.width) * 3.2;
+        const across = (x / small.width) * 3.2;
+        const down = (y / small.height) * 1.8;
+        const u = across * cos + down * sin;
+        const v = down * cos - across * sin;
         const wx = u + 0.55 * Math.sin(v * 2.1 + t * 0.23) + 0.22 * Math.sin(v * 4.7 - t * 0.31 + u);
         const wy = v + 0.45 * Math.sin(u * 1.7 - t * 0.19);
         const fold =
@@ -72,110 +99,15 @@
         const light = (14 + 150 * clamp(fold * 0.62 + 0.45) ** 2) * bright;
         data[i] = light;
         data[i + 1] = light;
-        data[i + 2] = light * 1.03;
+        data[i + 2] = light;
         data[i + 3] = 255;
         i += 4;
       }
     }
     silkCtx.putImageData(cloth, 0, 0);
+    colour(now);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(small, 0, 0, w, h);
-  }
-
-  // A soft round patch of light.
-  function glow(ctx, x, y, rx, ry, color) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(rx, ry);
-    const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    fill.addColorStop(0, color);
-    fill.addColorStop(1, color.replace(/[\d.]+\)$/, "0)"));
-    ctx.fillStyle = fill;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-  }
-
-  const TINTS = ["#ffffff", "#d9c8ff", "#ffffff", "#9fdcff", "#ffc2ea", "#8b78e0"];
-  const FACETS = [320, 195, 48, 265, 215];
-
-  function party(ctx, w, h, time) {
-    ctx.fillStyle = "#08050f";
-    ctx.fillRect(0, 0, w, h);
-    const cx = w * 0.3;
-    const cy = h * 0.17;
-    const r = Math.min(w, h) * 0.085;
-    glow(ctx, cx, cy, w * 0.34, h * 0.42, "rgba(105,80,170,0.55)");
-
-    // Dots of light thrown round the room in turning rings.
-    for (let ring = 1; ring <= 11; ring += 1) {
-      const far = r + ring * ring * w * 0.0042 + ring * r * 0.3;
-      const count = 10 + ring * 5;
-      for (let i = 0; i < count; i += 1) {
-        const id = ring * 61 + i;
-        const angle = (i / count) * Math.PI * 2 + time * 0.16 * (ring % 2 ? 1 : 0.7) + noise(id) * 0.12;
-        const x = cx + Math.cos(angle) * far;
-        const y = cy + Math.sin(angle) * far * 0.66;
-        if (x < -20 || x > w + 20 || y < -20 || y > h * 0.8) continue;
-        const size = w * (0.0016 + 0.00042 * ring);
-        ctx.globalAlpha = (0.16 + 0.74 * Math.abs(Math.sin(time * (0.7 + noise(id + 3)) + id))) * (1 - ring * 0.045);
-        ctx.fillStyle = TINTS[id % TINTS.length];
-        ctx.beginPath();
-        ctx.ellipse(x, y, size * 1.5, size * 0.8, angle + Math.PI / 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // The ball: rows of bright tiles, turning.
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = "#cfc8e855";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx, 0);
-    ctx.lineTo(cx, cy - r);
-    ctx.stroke();
-    ctx.fillStyle = "#1a1228";
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    const rows = 11;
-    for (let row = 0; row < rows; row += 1) {
-      const top = -Math.PI / 2 + (row * Math.PI) / rows;
-      const bottom = top + Math.PI / rows;
-      const [y0, y1] = [Math.sin(top) * r, Math.sin(bottom) * r];
-      const half = Math.cos((top + bottom) / 2) * r;
-      const count = Math.max(6, Math.round((half / r) * 20));
-      for (let i = 0; i < count; i += 1) {
-        const a = (i / count) * Math.PI * 2 + time * 0.55;
-        const b = a + (Math.PI * 2) / count;
-        const mid = (a + b) / 2;
-        if (Math.cos(mid) <= 0) continue; // The far side.
-        const id = row * 37 + i;
-        const flash = Math.max(0, Math.sin(time * 2.6 + noise(id) * 40)) ** 4;
-        const light = 30 + Math.cos(mid - 0.6) * 30 + noise(id + 5) * 24 + flash * 45;
-        ctx.fillStyle = `hsl(${FACETS[id % FACETS.length]} ${45 + noise(id + 9) * 50}% ${Math.min(light, 96)}%)`;
-        const x0 = Math.sin(a) * half;
-        const x1 = Math.sin(b) * half;
-        ctx.fillRect(cx + x0 + 0.5, cy + y0 + 0.5, Math.max(x1 - x0 - 1, 0), Math.max(y1 - y0 - 1, 0));
-      }
-    }
-    glow(ctx, cx - r * 0.3, cy + r * 0.2, r * 1.1, r * 1.1, "rgba(255,240,255,0.55)");
-
-    // The lit purple floor.
-    glow(ctx, w * 0.36, h * 0.83, w * 0.55, h * 0.11, "rgba(132,82,255,0.85)");
-    glow(ctx, w * 0.36, h * 0.83, w * 0.36, h * 0.025, "rgba(220,200,255,0.8)");
-    ctx.fillStyle = "#c9b4ff";
-    for (let i = 0; i < 120; i += 1) {
-      const depth = noise(i + 40);
-      const x = (((noise(i + 41) * w + time * (6 + depth * 26)) % w) + w) % w;
-      ctx.globalAlpha = 0.12 + 0.5 * depth;
-      ctx.fillRect(x, h * (0.81 + 0.17 * depth), 3 + depth * 12, 1 + depth * 2.5);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function paint(kind, ctx, w, h, time) {
-    if (kind === "party") party(ctx, w, h, time);
-    else silk(ctx, w, h, time, kind === "dark" ? 0.3 : 1);
   }
 
   // ---- The cover ----
@@ -270,10 +202,10 @@
     ctx.restore();
   }
 
-  // One word in the backdrop's lettering. `current` is the word being sung.
-  function letter(ctx, text, size, style, current, shine) {
+  // One word in the song's lettering. `current` is the word being sung.
+  function letter(ctx, text, size, current) {
     ctx.lineJoin = "round";
-    if (style === "dark" && !current) {
+    if (look.hollow && !current) {
       // Hollow letters with an echo underneath.
       ctx.strokeStyle = "#e9e9ef";
       ctx.lineWidth = Math.max(size * 0.022, 1);
@@ -286,25 +218,13 @@
       ctx.strokeText(text, 0, 0);
       return;
     }
-    if (style === "party") {
-      // Glassy letters that take on the colours of the lights.
-      ctx.shadowColor = "rgba(25,0,60,0.95)";
-      ctx.shadowBlur = size * 0.35;
-      ctx.fillStyle = shine;
-      ctx.fillText(text, 0, 0);
-      ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "#ffffffcc";
-      ctx.lineWidth = Math.max(size * 0.012, 0.8);
-      ctx.strokeText(text, 0, 0);
-      return;
-    }
     ctx.shadowColor = current ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.65)";
     ctx.shadowBlur = size * 0.28;
     ctx.fillStyle = "#fff";
     ctx.fillText(text, 0, 0);
   }
 
-  function lyrics(ctx, w, h, now, style) {
+  function lyrics(ctx, w, h, now) {
     const x = w * 0.305;
     const y = h * 0.5;
     const width = w * 0.47;
@@ -323,6 +243,8 @@
     const arrived = reduced.matches ? 1 : ease((now - lineAt) / LINE_IN_MS);
     const elapsed = line.positionMs - line.startMs + (line.playing ? now - receivedAt : 0);
     const current = list.findLastIndex((word) => word.at <= elapsed);
+    const sung = `${line.startMs}:${current}`;
+    if (current >= 0 && sung !== beat.word) [beat.word, beat.drive] = [sung, 1];
     const turned = current < 0 || reduced.matches ? 1 : ease((elapsed - list[current].at) / 200);
     // The sung word jumps out; the one before settles back.
     const grow = (i) => {
@@ -353,15 +275,7 @@
         ctx.translate(left, baseline);
         ctx.scale(grow(i), grow(i));
         ctx.globalAlpha = arrived * (i <= current || reduced.matches ? 1 : 0.62);
-        if (style === "party") {
-          const own = ctx.createLinearGradient(0, -size, widths[at] / grow(i), size * 0.2);
-          own.addColorStop(0, i % 2 ? "#ffffff" : "#c3adff");
-          own.addColorStop(0.55, "#ffffff");
-          own.addColorStop(1, i % 2 ? "#8fd6ff" : "#ffbfe8");
-          letter(ctx, texts[i], size, style, i === current, own);
-        } else {
-          letter(ctx, texts[i], size, style, i === current, "#fff");
-        }
+        letter(ctx, texts[i], size, i === current);
         ctx.restore();
         left += widths[at] + space;
       });
@@ -369,23 +283,11 @@
     ctx.restore();
   }
 
-  const layer = document.createElement("canvas");
-
   function luna(ctx, w, h, time) {
     const now = performance.now();
-    const mixed = reduced.matches ? 1 : ease((now - sceneAt) / SWITCH_MS);
-    ctx.save();
-    if (mixed < 1) {
-      paint(last, ctx, w, h, time);
-      const [wide, high] = [Math.round(w), Math.round(h)];
-      if (layer.width !== wide || layer.height !== high) [layer.width, layer.height] = [wide, high];
-      paint(scene, layer.getContext("2d"), wide, high, time);
-      ctx.globalAlpha = mixed;
-      ctx.drawImage(layer, 0, 0, w, h);
-    } else {
-      paint(scene, ctx, w, h, time);
-    }
-    ctx.restore();
+    pulse(now);
+    const lifted = reduced.matches ? 0 : Math.min(beat.swell * 1.6, 1);
+    silk(ctx, w, h, time, (look.hollow ? 0.45 : 0.85) + 0.3 * lifted, now);
     // Darker round the edges, so the words and cover stand out.
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.66);
     shade.addColorStop(0, "rgba(0,0,0,0.12)");
@@ -393,7 +295,7 @@
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
     cover(ctx, w, h);
-    if (line) lyrics(ctx, w, h, now, scene); // No lyrics: just the cover.
+    if (line) lyrics(ctx, w, h, now); // No lyrics: just the cover.
   }
 
   window.VinylScenes = Object.assign(window.VinylScenes || {}, { luna });
