@@ -43,7 +43,8 @@
     const list = line.text.split(/\s+/).filter(Boolean);
     const sizes = list.map((text) => text.length + 1.5);
     const total = sizes.reduce((sum, size) => sum + size, 0);
-    const span = Math.max(Math.min(line.endMs - line.startMs, total * 115), 1);
+    // Sung faster than the line lasts, which often ends in a held note or a gap.
+    const span = Math.max(Math.min((line.endMs - line.startMs) * 0.85, total * 80), 1);
     let before = 0;
     return list.map((text, i) => {
       const word = { text, at: (before / total) * span };
