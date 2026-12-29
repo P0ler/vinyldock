@@ -97,9 +97,12 @@ async fn cover_of(session: Session, uri: String) -> Option<String> {
     if !own.is_empty() {
         return Some(own);
     }
-    let first = list.contents.items.iter().find(|i| i.id.to_uri().is_ok_and(|u| u.starts_with("spotify:track:")))?;
+    // An empty address says there is no picture, so it is not asked for again;
+    // `None` is a request that failed, which is.
+    let first = list.contents.items.iter().find(|i| i.id.to_uri().is_ok_and(|u| u.starts_with("spotify:track:")));
+    let Some(first) = first else { return Some(String::new()) };
     let track = Track::get(&session, &first.id).await.ok()?;
-    let image = track.album.covers.iter().max_by_key(|i| i.width)?;
+    let Some(image) = track.album.covers.iter().max_by_key(|i| i.width) else { return Some(String::new()) };
     Some(format!("https://i.scdn.co/image/{}", image.id.to_base16().ok()?))
 }
 
