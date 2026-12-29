@@ -15,6 +15,7 @@
     ["kinetic", "Kinetic"],
     ["matte", "Matte"],
     ["luna", "Luna"],
+    ["rainy", "Rainy Night"],
   ];
   const CHOICES = [["classic", "Classic"], ...THEMES];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

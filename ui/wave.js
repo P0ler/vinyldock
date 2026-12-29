@@ -166,6 +166,8 @@
     },
     // Luna: the screen is left clean, as the theme's own halo is its light.
     luna() {},
+    // Rainy Night: nothing round the pane, the rain is enough.
+    rainy() {},
     // Matte Glass: a quiet row of beads that lengthen with the sound.
     matte(length, depth, time, colors) {
       const count = Math.max(16, Math.round(length / 26));

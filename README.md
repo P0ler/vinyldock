@@ -65,7 +65,7 @@ Windows is the main version. The Linux and macOS builds have fewer features and 
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |
 | **Spotify sign-in** | Lists your Spotify playlists and Liked Songs, played through YouTube Music. | Built, unofficial; playlist list and Liked Songs playback tried with a real account |
 | **Lyrics** | Synced lyrics on their own page, with **Romanize** and **Full screen** buttons. | Built |
-| **Themes** | A classic cover-and-lyrics view and six animated ones, with sound-reactive window edges. | Built |
+| **Themes** | A classic cover-and-lyrics view and seven animated ones, with sound-reactive window edges. | Built |
 | **Other music apps** | Shows what plays in apps such as Spotify or Apple Music. Web browsers are ignored. | Built |
 | **Lyric pill and share cards** | A floating lyric line, and a 1080×1350 picture of the current line. | Built, not tried by hand |
 | **Desktop** | Live wallpaper, video backdrop, global shortcuts, tray icon. | Built, not tried by hand |
