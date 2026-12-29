@@ -109,6 +109,7 @@ fn main() {
             build_tray(app)?;
             shortcuts::register(app)?;
             update::check(app.handle());
+            youtube::web_player::warm(app.handle());
             Ok(())
         })
         // Closing the window keeps the app in the tray; Quit is in the tray menu.

@@ -118,6 +118,20 @@ fn url_safe(text: &str) -> String {
         .collect()
 }
 
+/// The `spotify:track:` id of the first song found for `words`.
+pub async fn find_track(app: &AppHandle, words: &str) -> Result<String, String> {
+    let session = session(app).await?;
+    let query: Vec<String> = words.split_whitespace().map(url_safe).collect();
+    let found = session
+        .spclient()
+        .get_context(&format!("spotify:search:{}", query.join("+")))
+        .await
+        .map_err(|e| format!("Spotify's search failed: {e}"))?;
+    let track = found.pages.iter().flat_map(|page| &page.tracks).map(|track| track.uri());
+    let first = track.into_iter().find(|uri| uri.starts_with("spotify:track:")).map(str::to_string);
+    first.ok_or_else(|| "Spotify found no such song".into())
+}
+
 async fn session(app: &AppHandle) -> Result<Session, String> {
     let mut held = SESSION.lock().await;
     if let Some(session) = held.as_ref().filter(|s| !s.is_invalid()) {
