@@ -95,7 +95,7 @@
         ? PALETTES[Math.floor(noise(seed + 3) * PALETTES.length)]
         : [`hsl(${first} 90% 68%)`, `hsl(${second} 95% 64%)`, "#fff6ee"],
       tilt: (noise(seed + 7) - 0.5) * 0.15,
-      sign: signFor(list[hero].text) || (style?.sign ?? ""),
+      sign: signFor(list[hero].text), // Only when the big word itself names it.
       hero,
     };
   }
