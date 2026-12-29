@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -25,9 +25,14 @@ const AT_ONCE: usize = 6;
 /// Songs looked up between two saves, so that little is lost if the app closes.
 const SAVE_EVERY: usize = 30;
 const LIKED: &str = "Liked Songs";
-const COVER_PATIENCE: Duration = Duration::from_secs(10);
+const COVER_PATIENCE: Duration = Duration::from_secs(20);
+const COVERS_A_TIME: usize = 40;
+const COVER_FILE: &str = "covers.json";
+const COVERS_FOUND: &str = "spotify-covers";
 
 static LOOKUPS: Semaphore = Semaphore::const_new(AT_ONCE);
+/// Apart from `LOOKUPS`, so that pictures never hold up song matching.
+static PICTURES: Semaphore = Semaphore::const_new(4);
 /// Playlist names by address, from the last listing.
 static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 /// One matching of a list at a time; a second opening waits and finds it done.
@@ -83,7 +88,7 @@ fn picture_url(id: &[u8]) -> String {
 /// A picture for a list the library listing gave none for: the list's own,
 /// or else the album cover of its first song, as most lists have no picture.
 async fn cover_of(session: Session, uri: String) -> Option<String> {
-    let _turn = LOOKUPS.acquire().await.ok()?;
+    let _turn = PICTURES.acquire().await.ok()?;
     let list = Playlist::get(&session, &SpotifyUri::from_uri(&uri).ok()?).await.ok()?;
     if let Some(size) = list.attributes.picture_sizes.first() {
         return Some(size.url.clone());
@@ -98,28 +103,49 @@ async fn cover_of(session: Session, uri: String) -> Option<String> {
     Some(format!("https://i.scdn.co/image/{}", image.id.to_base16().ok()?))
 }
 
-/// Gives every card without a picture one, where one can be had in time.
-async fn add_covers(session: &Session, cards: &mut [Card]) {
+/// The pictures already found, by card id. Signing out removes the file.
+fn known_covers(app: &AppHandle) -> HashMap<String, String> {
+    folder(app)
+        .ok()
+        .and_then(|folder| std::fs::read(folder.join(COVER_FILE)).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// Looks up the missing pictures behind the library's back, then saves them and
+/// tells the page. Only so many at a time: librespot limits how often it asks.
+async fn add_covers(app: AppHandle, session: Session, ids: Vec<String>, generation: u64) {
     let mut running = JoinSet::new();
-    for (index, card) in cards.iter().enumerate() {
-        if card.cover.is_empty() && card.id.contains(":playlist:") {
-            let (session, uri) = (session.clone(), card.id.trim_start_matches("sp:").to_string());
-            running.spawn(async move { (index, cover_of(session, uri).await) });
-        }
+    for id in ids.into_iter().take(COVERS_A_TIME) {
+        let session = session.clone();
+        running.spawn(async move {
+            let uri = id.trim_start_matches("sp:").to_string();
+            (id, cover_of(session, uri).await)
+        });
     }
-    // A missing picture must not hold up the library.
+    let mut found = HashMap::new();
     let _ = tokio::time::timeout(COVER_PATIENCE, async {
         while let Some(finished) = running.join_next().await {
-            if let Ok((index, Some(cover))) = finished {
-                cards[index].cover = cover;
+            if let Ok((id, Some(cover))) = finished {
+                found.insert(id, cover);
             }
         }
     })
     .await;
+    if found.is_empty() || GENERATION.load(SeqCst) != generation {
+        return;
+    }
+    let mut all = known_covers(&app);
+    all.extend(found.clone());
+    let saved = serde_json::to_vec(&all).map_err(|e| e.to_string());
+    if saved.and_then(|bytes| write(&app, COVER_FILE, &bytes, generation)).is_ok() {
+        let _ = app.emit(COVERS_FOUND, found);
+    }
 }
 
 /// Liked Songs, then every playlist in the user's library.
 async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
+    let generation = GENERATION.load(SeqCst);
     let liked = format!("spotify:user:{}:collection", session.username());
     let mut cards = vec![card(&liked, LIKED, "From Spotify".into(), String::new())];
     let mut seen = HashSet::new();
@@ -152,7 +178,9 @@ async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
             break;
         }
     }
-    add_covers(session, &mut cards).await;
+    if GENERATION.load(SeqCst) != generation {
+        return Err("Signed out of Spotify".into());
+    }
     *names() = Some(
         cards.iter().map(|c| (c.id.trim_start_matches("sp:").to_string(), c.title.clone())).collect(),
     );
@@ -161,7 +189,24 @@ async fn playlists(session: &Session) -> Result<Vec<Card>, String> {
 
 #[tauri::command]
 pub async fn spotify_playlists(app: AppHandle) -> Result<Vec<Card>, String> {
-    playlists(&session(&app).await?).await
+    let generation = GENERATION.load(SeqCst);
+    let session = session(&app).await?;
+    let mut cards = playlists(&session).await?;
+    let known = known_covers(&app);
+    let mut missing = Vec::new();
+    for card in &mut cards {
+        if !card.cover.is_empty() || !card.id.contains(":playlist:") {
+            continue;
+        }
+        match known.get(&card.id) {
+            Some(cover) => card.cover = cover.clone(),
+            None => missing.push(card.id.clone()),
+        }
+    }
+    if !missing.is_empty() {
+        tauri::async_runtime::spawn(add_covers(app, session, missing, generation));
+    }
+    Ok(cards)
 }
 
 fn add_tracks(uris: &mut Vec<String>, page: &ContextPage) {

@@ -736,10 +736,24 @@
     const cards = found.filter((card) => card?.id);
     spotifyLiked = cards.find(isLikes) ?? null;
     spotify = cards.filter((card) => !isLikes(card));
+    addSpotifyCovers();
     renderSidebar();
     if (current().name === "liked") refresh(true);
     return true;
   }
+
+  // Pictures the listing lacked arrive after it.
+  const spotifyCovers = {};
+
+  function addSpotifyCovers() {
+    for (const card of spotify) card.cover ||= spotifyCovers[card.id] ?? "";
+  }
+
+  window.__TAURI__.event.listen("spotify-covers", ({ payload }) => {
+    Object.assign(spotifyCovers, payload);
+    addSpotifyCovers();
+    renderSidebar();
+  });
 
   async function spotifyChanged() {
     forgetTracks(true);
