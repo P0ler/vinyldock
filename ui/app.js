@@ -585,6 +585,7 @@
       sideList.append(element("li", { className: "va-empty", textContent: `Saved ${libraryKind}s show up here.` }));
     }
 
+    accountMenuButton.classList.toggle("va-linked", signedIn || spotifySignedIn);
     chips.replaceChildren(...["playlist", "album", "artist"].map((kind) => {
       const chip = button("va-chip", "", () => {
         libraryKind = libraryKind === kind ? "" : kind;
@@ -613,10 +614,28 @@
   function accountMenu(event) {
     event.stopPropagation();
     const box = event.currentTarget.getBoundingClientRect();
-    showMenu(box.right - 220, box.bottom + 4, [
-      { label: signedIn ? "Sign out of Google" : "Sign in to Google", run: () => accountClicked() },
-      { label: spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify (unofficial)", run: () => spotifyClicked() },
+    showMenu(box.right - 320, box.bottom + 8, [
+      accountRow("Spotify", "va-spotify", spotifySignedIn, "Connected", "Playlists and likes. Unofficial.", () => spotifyClicked()),
+      accountRow("YouTube Music", "va-youtube", signedIn, "Signed in with Google", "Your YouTube playlists", () => accountClicked()),
     ]);
+    menu.classList.add("va-accounts");
+    menu.prepend(element("p", { className: "va-accounts-title", textContent: "Accounts" }));
+  }
+
+  // One service in the account menu: what it is, how it stands, and the one thing to do.
+  function accountRow(name, mark, on, connected, offer, run) {
+    const action = on ? "Sign out" : "Sign in";
+    return {
+      run,
+      label: `${action}: ${name}`,
+      parts: [
+        element("span", { className: `va-service ${mark}`, textContent: name[0] }),
+        element("span", { className: "va-service-words" },
+          element("b", { textContent: name }),
+          element("small", { className: on ? "va-on" : "", textContent: on ? connected : offer })),
+        element("span", { className: on ? "va-service-action" : "va-service-action va-primary", textContent: action }),
+      ],
+    };
   }
 
   function addMenu(event) {
@@ -858,16 +877,23 @@
     menu = null;
   }
 
-  // items: [{ label, run, stay }]; "stay" keeps the menu open for a second step.
+  // items: [{ label, run, stay, parts }]; "stay" keeps the menu open for a second
+  // step, and "parts" is shown in place of the label.
   function showMenu(x, y, items) {
     closeMenu();
-    menu = element("div", { className: "va-menu" }, ...items.map(({ label, run, stay }) => {
+    menu = element("div", { className: "va-menu" }, ...items.map(({ label, run, stay, parts }) => {
       const item = button("va-menu-item", "", (event) => {
         event.stopPropagation();
         if (!stay) closeMenu();
         run(item);
       });
-      item.textContent = label;
+      if (parts) {
+        item.replaceChildren(...parts);
+        item.title = label;
+        item.setAttribute("aria-label", label);
+      } else {
+        item.textContent = label;
+      }
       return item;
     }));
     root.append(menu);

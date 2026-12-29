@@ -45,7 +45,23 @@ body.sd-idle #app .va-top .va-gear { opacity: 1; pointer-events: auto; }
 #app .va-browse { display: grid; flex: none; place-items: center; height: 24px; padding-left: 12px; border-left: 1px solid #7c7c7c; color: #b3b3b3; }
 #app .va-browse:hover { color: #fff; }
 #app .va-browse .va-icon { width: 24px; height: 24px; }
-#app .va-top .va-account { top: 16px; right: 148px; width: 32px; height: 32px; border-radius: 50%; background: #1f1f1f; box-shadow: 0 0 0 8px #1f1f1f; color: #fff; scale: 0.75; }
+/* The account button sits in the middle of the bar, clear of the window buttons. */
+#app .va-top .va-account { top: 12px; right: 156px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1f1f1f; color: #fff; }
+#app .va-top .va-account:hover { background: #2a2a2a; scale: 1.05; }
+#app .va-top .va-account.va-linked::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: 9px; height: 9px; border: 2px solid #000; border-radius: 50%; background: #1ed760; }
+
+#app .va-menu.va-accounts { width: 320px; padding: 8px; border: 1px solid #ffffff14; border-radius: 12px; }
+#app .va-accounts-title { margin: 0; padding: 6px 8px 8px; color: #b3b3b3; font-size: 13px; font-weight: 700; }
+#app .va-accounts .va-menu-item { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 8px; text-align: left; }
+#app .va-service { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #000; font-weight: 800; }
+#app .va-spotify { background: #1ed760; }
+#app .va-youtube { background: #ff4e45; }
+#app .va-service-words { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 2px; }
+#app .va-service-words b { font-size: 14px; }
+#app .va-service-words small { overflow: hidden; color: #b3b3b3; font-size: 12px; text-overflow: ellipsis; }
+#app .va-service-words small.va-on { color: #1ed760; }
+#app .va-service-action { flex: none; padding: 6px 12px; border: 1px solid #727272; border-radius: 16px; font-size: 12px; font-weight: 700; }
+#app .va-service-action.va-primary { border-color: #fff; background: #fff; color: #000; }
 
 #app .va-view { padding-top: 20px; }
 #app .va-columns { top: 0; }
