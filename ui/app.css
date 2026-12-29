@@ -140,8 +140,13 @@
 #app .va-clear { display: grid; place-items: center; color: #b3b3b3; }
 #app .va-spacer { flex: 1; align-self: stretch; }
 /* Account and settings share the window buttons' row, just left of them. */
-#app .va-account, #app .va-gear { align-self: flex-start; width: 32px; height: 32px; }
-#app .va-gear { margin-right: 130px; }
+/* Fixed, as the panel begins below the window's top edge and clips what is above it. */
+#app .va-account, #app .va-gear { position: fixed; top: 0; width: 32px; height: 32px; }
+#app .va-gear { right: 146px; }
+#app .va-account { right: 182px; }
+/* They are out of the row's flow, so room is kept for them, and they fade with the window buttons. */
+#app .va-top { padding-right: 206px; }
+body.sd-idle #app :is(.va-account, .va-gear):not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 #app .va-toast:not(:empty) { position: absolute; bottom: 16px; left: 50%; z-index: 4; max-width: 90%; padding: 10px 16px; translate: -50% 0; border-radius: 8px; background: #fff; color: #000; pointer-events: none; }
 #app .va-main[aria-busy="true"], #app .va-main[aria-busy="true"] * { cursor: progress; }
