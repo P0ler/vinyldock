@@ -7,6 +7,7 @@
   const ENTER_MS = 320;
   const LEAVE_MS = 420;
   const GLITCH_MS = 220;
+  const SERIF = '"Bodoni MT Condensed", "Bodoni MT", "Didot", "Times New Roman", serif';
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const clamp = (t) => Math.min(Math.max(t, 0), 1);
@@ -21,6 +22,12 @@
   const CYAN = { glow: "#12dcf2", ink: "#4cf0ff" };
   const LILAC = { glow: "#a070ff", ink: "#eee2ff" };
   const PURPLE = { glow: "#c22bd0", ink: "#e060ec", hollow: true };
+  const RED = { glow: "#ff2a2a", ink: "#ff5757" };
+  const BLUE = { glow: "#2438ff", ink: "#4a5cff" };
+  const GOLD = { glow: "#ffd76a", ink: "#fff0b8" };
+  const MAGENTA = { glow: "#ff2fd0", ink: "#ff63de" };
+  // The one loud colour of a headline page, whose other rows are white.
+  const LOUD = [MAGENTA, RED, BLUE, CYAN, GOLD, LILAC, PINK];
   // The colour of each row in turn; one is picked for every page of rows.
   const LOOKS = [
     [WHITE, WHITE, WHITE],
@@ -29,6 +36,10 @@
     [WHITE, PURPLE, WHITE],
     [WHITE, LILAC, WHITE],
     [PINK, WHITE, PINK],
+    [RED, RED, RED],
+    [WHITE, BLUE, WHITE],
+    [GOLD, GOLD, GOLD],
+    [WHITE, MAGENTA, WHITE],
   ];
 
   let line = null; // { text, words, startMs, endMs, positionMs, playing }
@@ -92,11 +103,11 @@
   const kept = new Map();
   const ruler = document.createElement("canvas").getContext("2d");
 
-  function sprite(text, color, size, scale) {
-    const key = `${text}|${color.ink}|${color.hollow}|${Math.round(size)}|${scale}`;
+  function sprite(text, color, size, scale, font = FONT) {
+    const key = `${text}|${font}|${color.ink}|${color.hollow}|${Math.round(size)}|${scale}`;
     let made = kept.get(key);
     if (made) return made;
-    ruler.font = `900 ${size}px ${FONT}`;
+    ruler.font = `900 ${size}px ${font}`;
     ruler.letterSpacing = `${size * 0.015}px`;
     const pad = size * 0.7;
     const wide = ruler.measureText(text).width + pad * 2;
@@ -148,7 +159,24 @@
     if (key !== page?.key) {
       if (page) leaving = { page, since: now };
       const pick = Math.floor(noise(Math.floor(line.startMs / 10) + turn * 17 + 3) * 997);
-      page = { key, look: LOOKS[pick % LOOKS.length], glitch: pick % 3 === 0, texts: [], born: [], y: [] };
+      // Some pages are a headline: a huge loud word with small ones set about it.
+      const all = rows.slice(turn * ROWS, turn * ROWS + ROWS).map((row) => row.text.toLocaleUpperCase());
+      const headline = all.length > 1 && pick % 5 < 3;
+      const main = all.reduce((best, text, i) => (text.length > all[best].length ? i : best), 0);
+      page = {
+        key,
+        all,
+        main,
+        headline,
+        loud: LOUD[(pick >> 2) % LOUD.length],
+        tilt: (noise(pick + 5) - 0.5) * 0.09,
+        font: pick % 7 === 1 ? SERIF : FONT,
+        look: LOOKS[pick % LOOKS.length],
+        glitch: pick % 3 === 0,
+        texts: [],
+        born: [],
+        y: [],
+      };
     }
     const shown = rows.slice(turn * ROWS, turn * ROWS + ROWS);
     const count = sung - turn * ROWS + 1;
@@ -173,28 +201,58 @@
     return out.map((size) => Math.round(size * shrink));
   }
 
+  // Where each row of a headline goes: the loud one in the middle, rows before
+  // it small above its left end, rows after it small below its right end.
+  function spread(shape, w, h) {
+    ruler.letterSpacing = "0px";
+    ruler.font = `900 100px ${shape.font}`;
+    const measure = (text) => ruler.measureText(text).width / 100;
+    const big = Math.min((w * 0.7) / measure(shape.all[shape.main]), h * 0.27);
+    const small = Math.min(Math.max(big * 0.34, h * 0.05), h * 0.095);
+    const half = (measure(shape.all[shape.main]) * big) / 2;
+    return shape.all.map((text, i) => {
+      if (i === shape.main) return { size: Math.round(big), x: 0, y: 0 };
+      const side = Math.sign(i - shape.main);
+      const far = Math.abs(i - shape.main);
+      const inset = Math.max(half - (measure(text) * small) / 2, 0);
+      return { size: Math.round(small), x: side * inset, y: side * (big * 0.56 + small * (far - 0.3) * 1.15) };
+    });
+  }
+
   function drawPage(ctx, w, h, shape, alpha, passed, scale) {
     if (!shape.born.length) return;
     const now = performance.now();
-    const each = sizes(shape.texts, w, h);
+    const places = shape.headline ? spread(shape, w, h) : null;
+    const each = places ? places.slice(0, shape.texts.length).map((place) => place.size) : sizes(shape.texts, w, h);
     const gap = h * 0.012;
     // Gurmukhi, Devanagari and the like hang lower and reach higher than capitals.
     const deep = shape.texts.some((text) => /[^\p{Script=Latin}\p{Script=Common}]/u.test(text)) ? 1.28 : 0.98;
     const tall = each.reduce((sum, size) => sum + size * deep + gap, -gap);
     let top = h * 0.46 - tall / 2;
+    ctx.save();
+    ctx.translate(w / 2, h * 0.46);
+    ctx.rotate(shape.tilt * (shape.headline ? 1 : 0.4));
+    ctx.translate(-w / 2, -h * 0.46);
     const step = reduced.matches ? 1 : 1 - Math.exp(-passed / 110);
     each.forEach((size, i) => {
-      const target = top + (size * deep) / 2;
+      const target = places ? h * 0.46 + places[i].y : top + (size * deep) / 2;
       top += size * deep + gap;
       // Rows already there glide up to make room.
       shape.y[i] = shape.y[i] === undefined ? target : shape.y[i] + (target - shape.y[i]) * step;
       const age = now - shape.born[i];
       const arrived = reduced.matches ? 1 : ease(age / ENTER_MS);
-      const color = shape.look[i % shape.look.length];
-      const { canvas, wide, high } = sprite(shape.texts[i], color, size, scale);
+      const color = places ? (i === shape.main ? shape.loud : WHITE) : shape.look[i % shape.look.length];
+      const { canvas, wide, high } = sprite(shape.texts[i], color, size, scale, shape.font);
       const grow = 1 + (1 - arrived) * 0.14;
-      const x = w / 2;
+      const x = w / 2 + (places ? places[i].x : 0);
       const y = shape.y[i];
+      if (places && i === shape.main && !reduced.matches) {
+        // A faint echo of the loud word, swelling slowly behind it.
+        const far = 1.28 + Math.min(age / 9000, 0.25);
+        ctx.globalAlpha = alpha * arrived * 0.11;
+        ctx.drawImage(canvas, x - (wide * far) / 2, y - (high * far) / 2, wide * far, high * far);
+        ctx.globalAlpha = 1;
+      }
       ctx.save();
       ctx.translate(x, y);
       // A haze of the row's colour in the wet air round it.
@@ -222,6 +280,7 @@
       }
       ctx.restore();
     });
+    ctx.restore();
   }
 
   // ---- The wet pane ----
