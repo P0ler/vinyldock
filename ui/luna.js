@@ -1,14 +1,16 @@
 // Luna: the line being sung on the left, the sung word jumping larger, and the
 // cover in a white halo on the right, over silk in the cover's own colours. Each
-// song has its own folds and lettering. Load before themes.js.
+// song has its own folds and lettering, and some words bring out an effect from
+// luna-words.js. Load before themes.js.
 (() => {
   const FONT = '"Inter", "Segoe UI Variable Display", "Segoe UI", "Arial", sans-serif';
   const LINE_IN_MS = 380;
   const TINT_MS = 900;
+  const SWITCH_MS = 700;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-
   const clamp = (t) => Math.min(Math.max(t, 0), 1);
   const ease = (t) => 1 - (1 - clamp(t)) ** 3;
+
   let line = null; // { text, words, startMs, endMs, positionMs, playing, nextText }
   let before = ""; // The line sung last.
   let receivedAt = 0;
@@ -18,6 +20,14 @@
   // Each sung word lifts the silk for a moment.
   const beat = { drive: 0, swell: 0, at: 0, word: "" };
 
+  let effect = null; // The effect the line calls for.
+  let gone = null; // The one fading away.
+  let effectAt = -1e9;
+
+  function setEffect(wanted) {
+    if (wanted !== effect) [gone, effect, effectAt] = [effect, wanted, performance.now()];
+  }
+
   window.addEventListener("vinyldock:line", ({ detail }) => {
     const next = detail?.text ? detail : null;
     receivedAt = performance.now();
@@ -25,6 +35,7 @@
       before = line?.text ?? "";
       lineAt = receivedAt;
     }
+    setEffect(next ? window.LunaWords.pick(next.text) : null);
     line = next;
   });
 
@@ -34,6 +45,7 @@
     if (!name || name === song) return;
     song = name;
     before = "";
+    setEffect(null);
     let mix = 2166136261;
     for (const char of name) mix = Math.imul(mix ^ char.codePointAt(0), 16777619) >>> 0;
     look = { seed: (mix % 1000) / 1000, hollow: mix % 3 === 0 };
@@ -203,9 +215,9 @@
   }
 
   // One word in the song's lettering. `current` is the word being sung.
-  function letter(ctx, text, size, current) {
+  function letter(ctx, text, size, current, shine) {
     ctx.lineJoin = "round";
-    if (look.hollow && !current) {
+    if (look.hollow && !current && !shine) {
       // Hollow letters with an echo underneath.
       ctx.strokeStyle = "#e9e9ef";
       ctx.lineWidth = Math.max(size * 0.022, 1);
@@ -215,6 +227,18 @@
       ctx.globalAlpha = alpha;
       ctx.fillStyle = "#101014";
       ctx.fillText(text, 0, 0);
+      ctx.strokeText(text, 0, 0);
+      return;
+    }
+    if (shine) {
+      // Glassy letters that take on the colours of the lights.
+      ctx.shadowColor = "rgba(25,0,60,0.95)";
+      ctx.shadowBlur = size * 0.35;
+      ctx.fillStyle = shine;
+      ctx.fillText(text, 0, 0);
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "#ffffffcc";
+      ctx.lineWidth = Math.max(size * 0.012, 0.8);
       ctx.strokeText(text, 0, 0);
       return;
     }
@@ -275,7 +299,15 @@
         ctx.translate(left, baseline);
         ctx.scale(grow(i), grow(i));
         ctx.globalAlpha = arrived * (i <= current || reduced.matches ? 1 : 0.62);
-        letter(ctx, texts[i], size, i === current);
+        let shine = null;
+        const tones = effect && window.LunaWords.shine(effect);
+        if (tones) {
+          shine = ctx.createLinearGradient(0, -size, widths[at] / grow(i), size * 0.2);
+          shine.addColorStop(0, i % 2 ? "#ffffff" : tones[0]);
+          shine.addColorStop(0.55, "#ffffff");
+          shine.addColorStop(1, i % 2 ? tones[1] : "#ffffff");
+        }
+        letter(ctx, texts[i], size, i === current, shine);
         ctx.restore();
         left += widths[at] + space;
       });
@@ -283,11 +315,31 @@
     ctx.restore();
   }
 
+  const layer = document.createElement("canvas");
+
+  // One effect over the silk. Drawn apart, as each sets its own strengths.
+  function lay(name, alpha, ctx, w, h, time) {
+    if (!name || alpha <= 0) return;
+    const [wide, high] = [Math.round(w), Math.round(h)];
+    if (layer.width !== wide || layer.height !== high) [layer.width, layer.height] = [wide, high];
+    const on = layer.getContext("2d");
+    on.clearRect(0, 0, wide, high);
+    window.LunaWords.draw(name, on, wide, high, time);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(layer, 0, 0, w, h);
+    ctx.restore();
+  }
+
   function luna(ctx, w, h, time) {
     const now = performance.now();
     pulse(now);
     const lifted = reduced.matches ? 0 : Math.min(beat.swell * 1.6, 1);
-    silk(ctx, w, h, time, (look.hollow ? 0.45 : 0.85) + 0.3 * lifted, now);
+    const bright = (look.hollow ? 0.45 : 0.85) + 0.3 * lifted;
+    silk(ctx, w, h, time, bright, now);
+    const mixed = reduced.matches ? 1 : ease((now - effectAt) / SWITCH_MS);
+    lay(gone, 1 - mixed, ctx, w, h, time);
+    lay(effect, mixed, ctx, w, h, time);
     // Darker round the edges, so the words and cover stand out.
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.66);
     shade.addColorStop(0, "rgba(0,0,0,0.12)");
