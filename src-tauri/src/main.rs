@@ -9,6 +9,7 @@ mod wave;
 mod youtube;
 mod update;
 mod wordsync;
+mod kugou;
 mod lyrics;
 mod media;
 mod player;

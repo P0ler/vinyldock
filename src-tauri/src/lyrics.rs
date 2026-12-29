@@ -299,9 +299,29 @@ fn with_timings(found: Option<Lyrics>, timed: Vec<(i64, String)>) -> Lyrics {
     Lyrics { synced: true, lines }
 }
 
-/// Lyrics for a track, or `None` when neither source has any.
+/// Lyrics for a track, or `None` when no source has any. Where only the lines
+/// are timed, the words are timed from KuGou if it has the song.
 #[tauri::command(async)]
 pub fn lyrics(
+    app: tauri::AppHandle,
+    title: String,
+    artist: String,
+    album: String,
+    duration_ms: i64,
+) -> Result<Option<Lyrics>, String> {
+    let mut found = lines(app, title.clone(), artist.clone(), album, duration_ms)?;
+    if let Some(lyrics) = found.as_mut().filter(|l| l.synced && l.lines.iter().all(|line| line.words.is_empty())) {
+        let starts: Vec<(i64, &str)> = lyrics.lines.iter().map(|line| (line.time_ms.unwrap_or(0), line.text.as_str())).collect();
+        if let Some(timed) = crate::kugou::words(&title, &artist, duration_ms, &starts) {
+            for (line, words) in lyrics.lines.iter_mut().zip(timed) {
+                line.words = words;
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn lines(
     app: tauri::AppHandle,
     title: String,
     artist: String,

@@ -266,7 +266,7 @@ No. Only names are read from Spotify; audio in the player comes from YouTube Mus
 It is not code-signed.
 
 **Why are the lyrics out of time?**
-Timings come from LRCLIB, or from YouTube Music when LRCLIB has none. Failing both they are estimated and can drift. Press **[** or **]** to move them.
+Timings come from LRCLIB, or from YouTube Music when LRCLIB has none. Failing both they are estimated and can drift. Word-by-word timing for lines that have none comes from KuGou, a Chinese music service, when it has the song; otherwise each word's start is guessed. Press **[** or **]** to move them.
 
 **Music stopped loading. Why?**
 vinyldock uses YouTube Music's unofficial web interface, which can change at any time. Please [open an issue](https://github.com/P0ler/vinyldock/issues/new/choose).
@@ -282,7 +282,7 @@ No. vinyldock is for Windows 10 and 11.
 vinyldock has no server of its own and no analytics code. It does send data to other services:
 
 - Searches, browsing and the songs you play are requested from YouTube Music, and cover pictures are loaded from Google's image servers. If you sign in to Spotify, your playlists' covers are loaded from Spotify's image servers.
-- The title, artist, album and length of the current song, including one playing in another app, go to [LRCLIB](https://lrclib.net) for lyrics. The iTunes Search API receives the title and artist for large cover art.
+- The title, artist, album and length of the current song, including one playing in another app, go to [LRCLIB](https://lrclib.net) for lyrics. The title, artist and length also go to [KuGou](https://www.kugou.com) for word timings, through an unofficial interface. The iTunes Search API receives the title and artist for large cover art.
 - If you sign in to Google, your playlists are read from Google. The sign-in is stored on your PC until you sign out: encrypted for your Windows account.
 - If you sign in to Spotify, your playlist names and songs are read from Spotify. The sign-in is stored the same way. The list of matched songs and the addresses of playlist covers are kept unencrypted. Signing out deletes all of these.
 - Copying a Spotify playlist by link requests its public page from Spotify.
