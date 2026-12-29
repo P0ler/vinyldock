@@ -249,41 +249,48 @@
     const ctx = pane.getContext("2d");
     ctx.scale(scale, scale);
     const unit = Math.min(w, h) / 700;
-    const count = Math.round((w * h) / 950);
+    const count = Math.round((w * h) / 3200);
     for (let i = 0; i < count; i += 1) {
       // Thickest where the words are.
       const near = i % 3 !== 0;
       const x = near ? w * (0.5 + (noise(i) - 0.5) * 0.8) : noise(i) * w;
       const y = near ? h * (0.47 + (noise(i + 0.5) - 0.5) * 0.7) : noise(i + 0.5) * h;
       ctx.globalAlpha = 0.4 + noise(i + 0.25) * 0.6;
-      bead(ctx, x, y, (0.6 + noise(i + 0.75) ** 4 * 5) * unit);
+      bead(ctx, x, y, (0.6 + noise(i + 0.75) ** 4 * 3) * unit);
     }
   }
 
-  // Runs of water creeping down, halting now and then.
+  // Drops sliding down the glass: a few big ones that leave a wet trail, and
+  // many small ones. Each catches and then slips, but never goes back.
   function runs(ctx, w, h, time) {
     const unit = Math.min(w, h) / 700;
-    for (let i = 0; i < 22; i += 1) {
-      const speed = 0.012 + noise(i + 1) * 0.035;
-      const gone = time * speed + noise(i + 2) * 1.4;
-      const round = Math.floor(gone / 1.4);
-      const t = gone - round * 1.4;
-      // Stop and start without ever going back.
-      const eased = t + Math.sin(t * 17) / 24;
-      const x = w * (0.05 + 0.9 * noise(i + round * 31 + 3));
-      const y = eased * h - h * 0.15;
-      const long = h * (0.05 + noise(i + round * 13 + 4) * 0.13);
-      const sway = (at) => x + Math.sin(at * 0.035 + i) * 2.5 * unit;
+    for (let i = 0; i < 200; i += 1) {
+      const big = i < 50;
+      const speed = big ? 0.14 + noise(i + 1) ** 2 * 0.45 : 0.05 + noise(i + 1) * 0.17;
+      const gone = time * speed + noise(i + 2) * 1.3;
+      const round = Math.floor(gone / 1.3);
+      const t = gone - round * 1.3;
+      const eased = t + Math.sin(t * 16 + i) / 22;
+      const x = w * (0.02 + 0.96 * noise(i + round * 31 + 3));
+      const y = eased * h - h * 0.12;
+      const sway = (at) => x + Math.sin(at * 0.03 + i) * 2.6 * unit;
+      if (!big) {
+        ctx.globalAlpha = 0.45 + noise(i + 6) * 0.55;
+        bead(ctx, sway(y), y, (1 + noise(i + 5) * 2) * unit);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      const long = h * (0.06 + speed * 0.3 + noise(i + round * 13 + 4) * 0.08);
       const trail = ctx.createLinearGradient(0, y - long, 0, y);
       trail.addColorStop(0, "rgba(220,230,255,0)");
-      trail.addColorStop(1, "rgba(220,230,255,0.45)");
+      trail.addColorStop(1, "rgba(220,230,255,0.55)");
       ctx.strokeStyle = trail;
-      ctx.lineWidth = 1.6 * unit;
+      ctx.lineWidth = (1.4 + noise(i + 7) * 1.4) * unit;
       ctx.beginPath();
       ctx.moveTo(sway(y - long), y - long);
       for (let k = 1; k <= 8; k += 1) ctx.lineTo(sway(y - long + (long * k) / 8), y - long + (long * k) / 8);
       ctx.stroke();
-      bead(ctx, sway(y), y, (2.4 + noise(i + 5) * 2.6) * unit);
+      bead(ctx, sway(y), y, (2.6 + noise(i + 5) * 3.4) * unit);
     }
   }
 
