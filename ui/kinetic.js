@@ -622,6 +622,15 @@
       wholeLine(ctx, timed, w, h);
       return;
     }
+    // Most lines of a few words or more gather into a poster (kinetic-club.js).
+    const mark = line ? Math.round(line.startMs / 10) : 0;
+    if (window.VinylClub && timed.length >= 3 && noise(mark + 5) < 0.65) {
+      key = shown = "";
+      leaving = null;
+      const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
+      window.VinylClub.draw(ctx, w, h, time, timed, elapsed, mark);
+      return;
+    }
     const groups = line ? phrases() : [];
     const list = groups.map((group) => group.text);
     let index = list.length ? (reduced.matches ? list.length - 1 : current(groups)) : -1;
