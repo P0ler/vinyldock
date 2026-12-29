@@ -5,6 +5,7 @@
 (() => {
   const { invoke } = window.__TAURI__.core;
   const VOLUME_KEY = "vinyldock:volume";
+  const AUDIBLE_KEY = "vinyldock:volume-audible"; // Outlasts a restart while muted.
   const MODE_KEY = "vinyldock:mode";
   const REPEATS = ["off", "all", "one"];
   const REPEAT_LABELS = { off: "Enable repeat", all: "Enable repeat one", one: "Disable repeat" };
@@ -172,7 +173,7 @@
   function setVolume(volume) {
     slider.value = String(volume);
     slider.style.setProperty("--v", `${volume * 100}%`);
-    if (volume > 0) audible = volume;
+    if (volume > 0) save(AUDIBLE_KEY, String((audible = volume)));
     mute.replaceChildren(icon(volume === 0 ? "mute" : volume < 0.5 ? "low" : "volume"));
     label(mute, volume === 0 ? "Unmute" : "Mute");
     save(VOLUME_KEY, String(volume));
@@ -181,6 +182,8 @@
   }
 
   slider.addEventListener("input", () => setVolume(Number(slider.value)));
+  const last = Number(read(AUDIBLE_KEY));
+  if (last > 0 && last <= 1) audible = last;
   const stored = read(VOLUME_KEY);
   const level = stored === null ? 1 : Number(stored);
   setVolume(level >= 0 && level <= 1 ? level : 1);
