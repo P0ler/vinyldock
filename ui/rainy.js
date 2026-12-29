@@ -361,6 +361,12 @@
     const scale = Math.min(ctx.getTransform().a || 1, 2);
     ctx.fillStyle = "#010103";
     ctx.fillRect(0, 0, w, h);
+    // Now and then, faint far-off lightning behind the words.
+    const since = (time % 17) - 9;
+    if (!reduced.matches && since >= 0 && since < 0.7) {
+      ctx.fillStyle = `rgba(150,175,255,${0.14 * Math.sin((since / 0.7) * Math.PI)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
     if (leaving) {
       const gone = (now - leaving.since) / LEAVE_MS;
       if (gone >= 1 || reduced.matches) leaving = null;
