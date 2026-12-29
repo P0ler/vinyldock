@@ -1,5 +1,5 @@
 // What Luna shows for some words of a line: a mirror ball for a party, rain,
-// hearts, a moon or fire. Load before luna.js.
+// hearts, a moon, fire, money, a road and so on. Load before luna.js.
 (() => {
   const noise = (n) => {
     const x = Math.sin(n * 127.1 + 11.7) * 43758.5453;
@@ -212,14 +212,185 @@
     ctx.globalCompositeOperation = "source-over";
   }
 
-  // In order: the first whose word is in the line wins. `shine` colours the letters.
+  // `count` things crossing the screen for ever; `dir` 1 falls and -1 rises.
+  function drift(ctx, w, h, time, count, dir, speed, shape) {
+    for (let i = 0; i < count; i += 1) {
+      const near = noise(i);
+      const gone = (noise(i + 1) + time * speed * (0.5 + near)) % 1;
+      const y = dir > 0 ? gone * h * 1.2 - h * 0.1 : h * 1.1 - gone * h * 1.2;
+      const x = noise(i + 2) * w + Math.sin(time * (0.5 + near) + i) * w * 0.02;
+      ctx.save();
+      ctx.translate(x, y);
+      shape(near, i);
+      ctx.restore();
+    }
+  }
+
+  function oval(ctx, rx, ry, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Banknotes tumbling down.
+  function money(ctx, w, h, time) {
+    glow(ctx, w * 0.4, h, w * 0.7, h * 0.6, "rgba(30,150,80,0.45)");
+    drift(ctx, w, h, time, 36, 1, 0.09, (near, i) => {
+      const [wide, high] = [w * (0.025 + near * 0.035), w * (0.012 + near * 0.017)];
+      ctx.rotate(Math.sin(time * 1.3 + i) * 0.7);
+      ctx.scale(1, Math.cos(time * 2 + i * 2));
+      ctx.globalAlpha = 0.35 + near * 0.55;
+      ctx.fillStyle = "#4fa66b";
+      ctx.fillRect(-wide / 2, -high / 2, wide, high);
+      ctx.strokeStyle = "#d8f5df";
+      ctx.strokeRect(-wide * 0.42, -high * 0.36, wide * 0.84, high * 0.72);
+      oval(ctx, high * 0.22, high * 0.22, "#d8f5df");
+    });
+  }
+
+  // A night road rushing up to meet the car.
+  function road(ctx, w, h, time) {
+    ctx.fillStyle = "rgba(6,8,16,0.6)";
+    ctx.fillRect(0, 0, w, h);
+    const [cx, horizon] = [w * 0.36, h * 0.56];
+    ctx.strokeStyle = "#8fa4ff";
+    ctx.lineWidth = 2;
+    for (const side of [-0.55, 0.55]) {
+      ctx.beginPath();
+      ctx.moveTo(cx, horizon);
+      ctx.lineTo(cx + side * w, h);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#ffe9a8";
+    for (let i = 0; i < 9; i += 1) {
+      const far = ((i / 9 + time * 0.55) % 1) ** 2;
+      ctx.fillRect(cx - far * w * 0.008, horizon + far * (h - horizon), far * w * 0.016 + 1, far * h * 0.09);
+    }
+    for (let i = 0; i < 24; i += 1) {
+      const far = ((noise(i) + time * (0.25 + noise(i + 1) * 0.4)) % 1) ** 2;
+      const side = i % 2 ? 1 : -1;
+      const x = cx + side * far * w * (0.6 + noise(i + 2) * 0.3);
+      const y = horizon - far * h * (noise(i + 3) * 0.3 - 0.05);
+      glow(ctx, x, y, 3 + far * w * 0.06, 2 + far * h * 0.012, side > 0 ? "rgba(255,70,70,0.9)" : "rgba(255,240,200,0.9)");
+    }
+  }
+
+  // Warm rays from a low sun, with motes of dust.
+  function sunshine(ctx, w, h, time) {
+    const [x, y] = [w * 0.08, h * 0.1];
+    glow(ctx, x, y, w * 0.8, h * 0.9, "rgba(255,170,60,0.65)");
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#ffdf9e";
+    for (let i = 0; i < 14; i += 1) {
+      const angle = (i / 14) * Math.PI * 2 + time * 0.05;
+      ctx.globalAlpha = 0.05 + 0.06 * noise(i);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, w, angle, angle + 0.09 + noise(i + 2) * 0.12);
+      ctx.fill();
+    }
+    ctx.restore();
+    drift(ctx, w, h, time, 60, -1, 0.025, (near) => {
+      ctx.globalAlpha = 0.2 + near * 0.5;
+      oval(ctx, 1 + near * 3, 1 + near * 3, "#ffe6b0");
+    });
+  }
+
+  // Waves rolling in along the bottom, with bubbles.
+  function sea(ctx, w, h, time) {
+    ctx.fillStyle = "rgba(4,30,50,0.5)";
+    ctx.fillRect(0, 0, w, h);
+    for (let band = 0; band < 4; band += 1) {
+      ctx.fillStyle = `rgba(${30 + band * 12},${130 + band * 20},${190 + band * 12},0.3)`;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w + 24; x += 24) {
+        const swell = Math.sin(x / (w * 0.09) + time * (0.9 + band * 0.25) + band * 2) * h * 0.025;
+        ctx.lineTo(x, h * (0.68 + band * 0.075) + swell);
+      }
+      ctx.lineTo(w, h);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#cdefff";
+    drift(ctx, w, h, time, 40, -1, 0.05, (near) => {
+      ctx.globalAlpha = 0.15 + near * 0.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2 + near * 7, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
+
+  // Petals falling.
+  function flowers(ctx, w, h, time) {
+    glow(ctx, w * 0.35, h * 0.2, w * 0.7, h * 0.7, "rgba(230,90,170,0.35)");
+    drift(ctx, w, h, time, 70, 1, 0.06, (near, i) => {
+      const r = w * (0.004 + near * 0.009);
+      ctx.rotate(time * (near - 0.5) * 2 + i);
+      ctx.scale(1, 0.55 + 0.45 * Math.sin(time * 1.5 + i));
+      ctx.globalAlpha = 0.35 + near * 0.55;
+      oval(ctx, r * 1.5, r * 0.8, ["#ff8fc0", "#ffd0e4", "#ffb04d", "#ff6f91"][i % 4]);
+    });
+  }
+
+  // Gold glitter and glints.
+  function gold(ctx, w, h, time) {
+    glow(ctx, w * 0.36, h * 0.5, w * 0.6, h * 0.65, "rgba(200,140,20,0.45)");
+    drift(ctx, w, h, time, 90, 1, 0.035, (near, i) => {
+      const shine = Math.max(0, Math.sin(time * (1.5 + near) + i * 3));
+      ctx.globalAlpha = 0.2 + shine * 0.75;
+      ctx.fillStyle = i % 3 ? "#ffd15c" : "#fff3c4";
+      const r = 1.5 + near * 5 * (0.5 + shine);
+      ctx.beginPath();
+      for (let point = 0; point < 8; point += 1) {
+        const angle = (point * Math.PI) / 4;
+        ctx.lineTo(Math.cos(angle) * r * (point % 2 ? 0.25 : 1.6), Math.sin(angle) * r * (point % 2 ? 0.25 : 1.6));
+      }
+      ctx.fill();
+    });
+  }
+
+  // A blue sky with clouds passing and birds going over.
+  function sky(ctx, w, h, time) {
+    ctx.fillStyle = "rgba(40,100,190,0.55)";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i += 1) {
+      const x = ((noise(i) + time * (0.008 + noise(i + 1) * 0.012)) % 1.4) * w - w * 0.2;
+      for (let puff = 0; puff < 4; puff += 1) {
+        glow(ctx, x + puff * w * 0.05, noise(i + 2) * h * 0.8 + (puff % 2) * h * 0.03, w * 0.08, h * 0.07, "rgba(255,255,255,0.28)");
+      }
+    }
+    ctx.strokeStyle = "#0d1c33";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 9; i += 1) {
+      const x = ((time * 0.05 + noise(i + 5) * 0.3) % 1.3) * w - w * 0.1;
+      const y = h * (0.14 + noise(i + 6) * 0.2);
+      const [wing, flap] = [w * 0.008, Math.sin(time * 6 + i) * w * 0.004];
+      ctx.beginPath();
+      ctx.moveTo(x - wing, y - flap);
+      ctx.quadraticCurveTo(x - wing / 3, y - wing / 2, x, y);
+      ctx.quadraticCurveTo(x + wing / 3, y - wing / 2, x + wing, y - flap);
+      ctx.stroke();
+    }
+  }
+
+  // In order: the first whose word is in the line wins, so the words that say most
+  // about a line come first and the very common ones later. `shine` colours letters.
   const EFFECTS = [
-    ["party", whole("party|parties|partying|disco|dance|dances|danced|dancing|club|nach|nachna|नाच|पार्टी|डिस्को|ਨੱਚ|ਪਾਰਟੀ|ਡਿਸਕੋ"), mirrorBall, ["#c3adff", "#8fd6ff"]],
-    ["fire", whole("fire|fires|burn|burns|burned|burning|flame|flames|aag|आग|ਅੱਗ"), fire, ["#ffd36b", "#ff8a3c"]],
-    ["rain", whole("rain|rains|raining|rainy|baarish|barish|बारिश|ਬਾਰਿਸ਼|ਮੀਂਹ"), rain, ["#bfe0ff", "#8fb8ff"]],
-    ["love", whole("love|loved|loves|loving|heart|hearts|dil|pyaar|pyar|ishq|प्यार|दिल|इश्क|इश्क़|ਪਿਆਰ|ਦਿਲ|ਇਸ਼ਕ"), love, ["#ffb3cd", "#ff7aa8"]],
-    ["night", whole("night|nights|tonight|moon|star|stars|raat|raatein|chand|chaand|chann|रात|चाँद|चांद|ਰਾਤ|ਚੰਨ"), night, ["#d8e0ff", "#a8c4ff"]],
-  ];
+    ["party", "party|parties|partying|disco|dance|dances|danced|dancing|dancer|club|clubbing|dj|beat|bass|drink|drinks|drunk|bottle|bottles|vibe|vibes|floor|nach|nachna|nache|naach|nachdi|nachda|gidha|gidda|bhangra|peg|sharab|daru|daaru|botal|thumka|thumke|नाच|नाचे|पार्टी|डिस्को|शराब|ठुमका|ਨੱਚ|ਨੱਚਦੀ|ਪਾਰਟੀ|ਡਿਸਕੋ|ਭੰਗੜਾ|ਗਿੱਧਾ|ਦਾਰੂ|ਪੈੱਗ", mirrorBall, ["#c3adff", "#8fd6ff"]],
+    ["fire", "fire|fires|burn|burns|burned|burning|flame|flames|hot|heat|smoke|blaze|lit|aag|agg|jalna|jala|jale|jalaa|dhuan|garmi|sek|आग|जले|जला|धुआं|गर्मी|ਅੱਗ|ਸੇਕ|ਧੂੰਆਂ|ਗਰਮੀ", fire, ["#ffd36b", "#ff8a3c"]],
+    ["money", "money|cash|dollar|dollars|rich|bank|racks|bands|paisa|paise|note|notes|daulat|ameer|karod|crore|lakh|million|billion|पैसा|पैसे|दौलत|करोड़|ਪੈਸਾ|ਪੈਸੇ|ਦੌਲਤ|ਕਰੋੜ|ਨੋਟ", money, ["#c8f7d4", "#6fdc95"]],
+    ["rain", "rain|rains|raining|rainy|storm|thunder|cry|cries|crying|cried|tear|tears|sad|pain|hurt|broken|alone|lonely|goodbye|baarish|barish|meeh|baadal|badal|sawan|saawan|rona|roya|royi|ronda|rondi|aansu|hanju|dard|gham|judaai|judai|tanha|बारिश|बादल|सावन|रोना|रोया|आंसू|दर्द|ग़म|गम|जुदाई|तन्हा|ਬਾਰਿਸ਼|ਮੀਂਹ|ਬੱਦਲ|ਰੋਣਾ|ਹੰਝੂ|ਦਰਦ|ਗ਼ਮ|ਜੁਦਾਈ", rain, ["#bfe0ff", "#8fb8ff"]],
+    ["sea", "sea|ocean|wave|waves|beach|river|water|swim|drown|drowning|sail|samundar|samandar|sagar|lehar|lehrein|lehran|dariya|darya|kinara|kashti|paani|pani|समंदर|सागर|लहर|दरिया|किनारा|पानी|ਸਮੁੰਦਰ|ਲਹਿਰ|ਦਰਿਆ|ਕਿਨਾਰਾ|ਪਾਣੀ", sea, ["#bfefff", "#5cc8f0"]],
+    ["road", "road|roads|car|cars|drive|driving|ride|riding|speed|wheels|highway|street|streets|city|gaddi|gaddiyan|gaddiyaan|thar|jeep|defender|fortuner|sadak|sadkan|raah|raahein|safar|shehar|shahar|gali|galiyan|सड़क|गाड़ी|सफ़र|सफर|शहर|गली|राह|ਗੱਡੀ|ਗੱਡੀਆਂ|ਸੜਕ|ਸੜਕਾਂ|ਸ਼ਹਿਰ|ਗਲੀ|ਰਾਹ|ਥਾਰ", road, ["#ffe9a8", "#ff9d8a"]],
+    ["flowers", "flower|flowers|rose|roses|bloom|garden|spring|petal|petals|phool|phul|gulab|gulaab|bahaar|bahar|rang|rangeela|khushbu|mehndi|फूल|गुलाब|बहार|रंग|खुशबू|मेहंदी|ਫੁੱਲ|ਗੁਲਾਬ|ਬਹਾਰ|ਰੰਗ|ਮਹਿੰਦੀ|ਖੁਸ਼ਬੂ", flowers, ["#ffc1dc", "#ffb04d"]],
+    ["sunshine", "sunshine|sunlight|sunrise|sunset|summer|morning|dawn|golden hour|suraj|sooraj|dhoop|dhupp|savera|sawera|subah|sajre|सूरज|धूप|सवेरा|सुबह|ਸੂਰਜ|ਧੁੱਪ|ਸਵੇਰ|ਸਵੇਰਾ", sunshine, ["#ffe6a8", "#ffb45c"]],
+    ["night", "night|nights|tonight|midnight|moon|moonlight|star|stars|dream|dreams|dreaming|sleep|dark|raat|raatein|raatan|chand|chaand|chann|chandni|chandani|tara|taare|sitare|sitara|khwab|khwaab|khvaab|khvaabon|sapna|sapne|supna|supne|neend|andhera|hanera|रात|चाँद|चांद|चाँदनी|तारे|सितारे|ख़्वाब|ख्वाब|सपना|सपने|नींद|अंधेरा|ਰਾਤ|ਰਾਤਾਂ|ਚੰਨ|ਤਾਰੇ|ਸੁਪਨਾ|ਸੁਪਨੇ|ਨੀਂਦ|ਹਨੇਰਾ", night, ["#d8e0ff", "#a8c4ff"]],
+    ["sky", "sky|skies|fly|flying|flew|cloud|clouds|bird|birds|wings|heaven|angel|free|freedom|aasman|aasmaan|asman|ambar|amber|udd|udna|udaan|udari|panchhi|parinda|hawa|hawaa|rab|rabba|khuda|jannat|आसमान|अंबर|उड़|उड़ान|पंछी|परिंदा|हवा|रब|खुदा|जन्नत|ਅੰਬਰ|ਅਸਮਾਨ|ਉੱਡ|ਉਡਾਰੀ|ਪੰਛੀ|ਹਵਾ|ਰੱਬ|ਜੰਨਤ", sky, ["#e6f3ff", "#9fd0ff"]],
+    ["gold", "gold|golden|diamond|diamonds|crown|king|kings|queen|royal|boss|legend|shine|shining|bling|chain|sona|sone|gehne|jhumka|jhumke|jhanjar|kangna|taj|badshah|raja|rani|sardar|sardari|jatt|jutt|sher|सोना|सोने|राजा|रानी|झुमका|बादशाह|ताज|ਸੋਨਾ|ਸੋਨੇ|ਜੱਟ|ਸਰਦਾਰ|ਸਰਦਾਰੀ|ਰਾਜਾ|ਰਾਣੀ|ਝੁਮਕਾ|ਝਾਂਜਰ|ਸ਼ੇਰ", gold, ["#ffe08a", "#ffc23c"]],
+    ["love", "love|loved|loves|loving|lover|heart|hearts|heartbeat|kiss|kisses|baby|darling|honey|sweetheart|crush|romance|forever|dil|dila|pyaar|pyar|ishq|ishaq|mohabbat|muhabbat|aashiqui|aashiq|sanam|saajna|sajna|sajan|sajjna|jaan|jaaneman|soniye|sohniye|sohneya|sohni|heeriye|heer|ranjha|mahiya|mahi|yaara|balliye|jatti|mutiyaar|प्यार|दिल|इश्क|इश्क़|मोहब्बत|सनम|सजना|साजना|जान|सोणिये|माही|ਪਿਆਰ|ਦਿਲ|ਇਸ਼ਕ|ਮੁਹੱਬਤ|ਸੱਜਣਾ|ਸੋਹਣੀਏ|ਸੋਹਣਿਆ|ਮਾਹੀ|ਹੀਰੀਏ|ਬੱਲੀਏ|ਜੱਟੀ|ਮੁਟਿਆਰ", love, ["#ffb3cd", "#ff7aa8"]],
+  ].map(([name, list, draw, shine]) => [name, whole(list), draw, shine]);
   const find = (name) => EFFECTS.find((effect) => effect[0] === name);
 
   window.LunaWords = {
