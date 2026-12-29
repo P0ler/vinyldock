@@ -1,12 +1,11 @@
-//! Reads and controls the current song: vinyldock's own, or on Windows the one
-//! another app is playing.
+//! Reads and controls the current song: vinyldock's own, or the one another
+//! app is playing.
 
 use crate::youtube;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-#[cfg_attr(windows, path = "media_windows.rs")]
-#[cfg_attr(not(windows), path = "media_none.rs")]
+#[path = "media_windows.rs"]
 mod system;
 
 #[derive(Serialize)]
@@ -29,7 +28,6 @@ pub enum Action {
     Previous,
 }
 
-#[cfg(windows)]
 /// What a browser is playing is usually a video, not a song.
 fn is_browser(app: &str) -> bool {
     let app = app.to_ascii_lowercase();
@@ -74,7 +72,7 @@ pub fn seek(app: AppHandle, position_ms: i64) -> Result<bool, String> {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::is_browser;
 

@@ -243,7 +243,6 @@ mod tests {
         assert!(!url.as_str().contains("secret-verifier"));
     }
 
-    #[cfg(windows)]
     #[test]
     fn keeps_the_sign_in_unreadable_but_recoverable() {
         let login = Credentials {

@@ -5,10 +5,8 @@
 mod dsp;
 mod files;
 mod artwork;
-#[cfg_attr(not(windows), path = "wave_player.rs")]
 mod wave;
 mod youtube;
-#[cfg(windows)]
 mod update;
 mod wordsync;
 mod lyrics;
@@ -17,7 +15,6 @@ mod player;
 mod system_audio;
 mod shortcuts;
 mod spotify;
-#[cfg_attr(not(windows), path = "wallpaper_none.rs")]
 mod wallpaper;
 
 use tauri::{
@@ -59,9 +56,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     // Behind the desktop icons the window gets no mouse input, so the switch lives here.
     let live = MenuItem::with_id(app, "wallpaper", "Live wallpaper on/off", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
-    if cfg!(windows) {
-        menu.insert(&live, 1)?;
-    }
+    menu.insert(&live, 1)?;
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("vinyldock")
@@ -103,10 +98,8 @@ fn main() {
     // Deprecated only for lacking post-quantum key exchange, which these services do not require.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let builder = tauri::Builder::default();
-    #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    builder
+    tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Starting the app again brings back the window that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
@@ -115,7 +108,6 @@ fn main() {
         .setup(|app| {
             build_tray(app)?;
             shortcuts::register(app)?;
-            #[cfg(windows)]
             update::check(app.handle());
             Ok(())
         })
