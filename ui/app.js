@@ -7,7 +7,6 @@
   const RECENT_CARDS = 12;
   const SEARCH_DELAY_MS = 350;
   const KINDS = { album: "Album", playlist: "Playlist", artist: "Artist" };
-  const FILTERS = [["all", "All"], ["songs", "Songs"], ["artists", "Artists"], ["albums", "Albums"], ["playlists", "Playlists"]];
   const ICONS = {
     user: "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8 M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500",
     home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
@@ -346,11 +345,17 @@
   // ---- Songs from the server, kept so that going back is instant ----
 
   const cache = new Map();
+  let premium = false; // With Spotify Premium, Home and Search are Spotify's.
 
+  // Spotify's own "spotify:…" ids, unlike the library's "sp:…", play as they are.
   function fetched(key, command, args) {
     let reply = cache.get(key);
     if (!reply) {
-      reply = invoke(command, args);
+      const own = args?.id ? String(args.id).startsWith("spotify:") : premium;
+      reply = !own ? invoke(command, args) : invoke(command.replace("yt_", "sp_"), args).catch((error) => {
+        console.warn(`${command.replace("yt_", "sp_")} failed:`, error);
+        return invoke(command, args).catch(() => { throw error; });
+      });
       cache.set(key, reply);
       reply.catch(() => cache.delete(key));
       if (cache.size > 60) cache.delete(cache.keys().next().value);
@@ -367,6 +372,13 @@
   function forgetTracks(spotify) {
     for (const key of cache.keys()) {
       if (key.startsWith("tracks:sp:") === spotify) cache.delete(key);
+    }
+  }
+
+  // Home and search results, and Spotify's song lists, belong to who is signed in.
+  function forgetShelves() {
+    for (const key of cache.keys()) {
+      if (key === "home" || key.startsWith("search:") || key.startsWith("tracks:spotify:")) cache.delete(key);
     }
   }
 
@@ -519,12 +531,12 @@
     if (!libraryKind || libraryKind === "playlist") {
       for (const card of account) {
         if (library.saved.some((it) => it.id === card.id)) continue;
-        entries.push({ id: card.id, name: card.title, detail: card.subtitle || "Playlist",
+        entries.push({ id: card.id, name: card.title, detail: card.subtitle ? `Playlist • ${card.subtitle}` : "Playlist",
           art: cover(card.cover), open: () => openCard(card) });
       }
       for (const card of spotify) {
         if (library.saved.some((it) => it.id === card.id)) continue;
-        entries.push({ id: card.id, name: card.title, detail: card.subtitle ? `Spotify • ${card.subtitle}` : "Spotify",
+        entries.push({ id: card.id, name: card.title, detail: card.subtitle ? `Playlist • ${card.subtitle}` : "Playlist • Spotify",
           art: cover(card.cover), open: () => openCard(card) });
       }
     }
@@ -543,6 +555,7 @@
       return chip;
     }));
     markSidebar();
+    window.vdHome?.tiles(); // Its shortcuts list playlists too.
   }
 
   function markSidebar() {
@@ -705,8 +718,7 @@
 
   window.__TAURI__.event.listen("account-changed", async () => {
     forgetTracks(false);
-    cache.delete("home");
-    for (const key of cache.keys()) if (key.startsWith("search:")) cache.delete(key);
+    forgetShelves();
     closeWelcome();
     await loadAccount();
     render();
@@ -717,7 +729,7 @@
 
   let spotifyLoads = 0; // Only the latest reply counts.
 
-  async function loadSpotify() {
+  async function loadSpotify(changedSignIn = false) {
     const request = ++spotifyLoads;
     let on = false;
     let found = [];
@@ -726,6 +738,13 @@
       if (request !== spotifyLoads) return false;
       spotifySignedIn = on;
       renderSidebar();
+      const paid = on && Boolean(await invoke("sp_premium").catch((error) => console.warn("sp_premium failed:", error)));
+      if (request !== spotifyLoads) return false;
+      if (paid !== premium || changedSignIn) {
+        premium = paid;
+        forgetShelves();
+        if (["home", "search"].includes(current().name)) refresh(true);
+      }
       if (on) found = list(await invoke("spotify_playlists"));
     } catch (error) {
       console.warn("spotify failed:", error);
@@ -760,7 +779,7 @@
     spotify = [];
     spotifyLiked = null;
     spotifyLikes = null;
-    if (!(await loadSpotify())) return;
+    if (!(await loadSpotify(true))) return;
     if (!spotifySignedIn) {
       if (forget((page) => isSpotify(page.id ?? ""))) route();
       else arrows();
@@ -990,108 +1009,34 @@
     main.style.setProperty("--hue", value);
   }
 
-  function tile(entry) {
-    return element("div", { className: "va-tile" },
-      button("va-tile-body", "", entry.open, entry.art,
-        element("span", { className: "va-name", textContent: entry.name })),
-      entry.play ? button("va-play va-tile-play", `Play ${entry.name}`, entry.play, icon("play")) : null);
+  // The Home page is drawn by home-page.js.
+  function renderHome(request) {
+    window.vdHome.render({
+      view, element, button, icon, cover, likedCover, card, note, reason, list, hue,
+      open, openCard, play, playCard, fetched,
+      isCard: (item) => Boolean(KINDS[item.kind]),
+      data: () => ({ library, account, spotify }),
+      get playLiked() {
+        return library.liked.length || spotifyLiked
+          ? () => loadLikes().catch((error) => say(reason(error, "Your Spotify likes could not be loaded.")))
+            .then(() => play(likedSongs(), 0, "liked"))
+          : null;
+      },
+      retry: render,
+    }, () => request === renders);
   }
 
-  // Up to eight shortcuts: liked songs, then what was played or kept lately.
-  function shortcuts() {
-    const entries = [{ id: "liked", name: "Liked Songs", art: likedCover(), open: () => open("liked"),
-      play: library.liked.length || spotifyLiked
-        ? () => loadLikes().catch((error) => say(reason(error, "Your Spotify likes could not be loaded.")))
-          .then(() => play(likedSongs(), 0, "liked"))
-        : null }];
-    const seen = new Set(["liked"]);
-    const add = (entry) => {
-      if (entries.length < 8 && !seen.has(entry.id)) entries.push(entry);
-      seen.add(entry.id);
-    };
-    const addCard = (it) => add({ id: it.id, name: it.title, art: cover(it.cover), open: () => openCard(it), play: () => playCard(it) });
-    library.recentCards.forEach(addCard);
-    for (const playlist of library.playlists) {
-      add({ id: playlist.id, name: playlist.name, art: cover(playlist.songs[0]?.cover),
-        open: () => open("playlist", { id: playlist.id }),
-        play: playlist.songs.length ? () => play(playlist.songs, 0, playlist.id) : null });
-    }
-    library.saved.forEach(addCard);
-    for (const song of library.recent) {
-      const start = () => play([song], 0, `shelf:${song.id}`);
-      add({ id: song.id, name: song.title, art: cover(song.cover), open: start, play: start });
-    }
-    return entries;
-  }
-
-  async function renderHome(request) {
-    setTint(210);
-    view.classList.add("va-home");
-    const hour = new Date().getHours();
-    const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-    const loading = note("Loading…");
-    view.append(element("h1", { className: "va-greeting", textContent: greeting }),
-      element("div", { className: "va-tiles" }, ...shortcuts().map(tile)));
-    if (library.recent.length) view.append(shelf("Recently played", library.recent.slice(0, 20)));
-    view.append(loading);
-    try {
-      const sections = await fetched("home", "yt_home");
-      if (request !== renders) return;
-      const shelves = list(sections).filter((section) => list(section.items).length);
-      loading.replaceWith(...shelves.map((section) => shelf(section.title, section.items)));
-      if (!shelves.length) view.append(note("Nothing to show yet. Search for something to play."));
-    } catch (error) {
-      if (request !== renders) return;
-      console.warn("yt_home failed:", error);
-      loading.replaceWith(note(reason(error, "Home could not be loaded."), render));
-    }
-  }
-
-  async function renderSearch(page, request) {
-    const text = (page.query ?? "").trim();
-    if (!text) {
-      view.append(note("Search for songs, artists, albums and playlists."));
-      return;
-    }
-    page.filter ??= "all";
-    const filters = element("div", { className: "va-chips va-filters" }, ...FILTERS.map(([id, label]) => {
-      const chip = button("va-chip", "", () => {
-        page.filter = id;
+  // search-page.js draws it.
+  function renderSearch(page, request) {
+    const text = page.query ?? "";
+    window.vdSearchPage.render({ view, text, state: page,
+      fetch: () => fetched(`search:${text.trim()}`, "yt_search", { query: text.trim() }),
+      isCurrent: () => request === renders,
+      rerender: () => {
         render();
         scroller.scrollTop = 0;
-      });
-      chip.textContent = label;
-      chip.setAttribute("aria-pressed", String(page.filter === id));
-      return chip;
-    }));
-    const loading = note("Searching…");
-    view.append(filters, loading);
-    let found;
-    try {
-      found = await fetched(`search:${text}`, "yt_search", { query: text });
-    } catch (error) {
-      if (request !== renders) return;
-      console.warn("yt_search failed:", error);
-      loading.replaceWith(note(reason(error, "The search could not be done."), render));
-      return;
-    }
-    if (request !== renders) return;
-
-    const all = page.filter === "all";
-    const sections = [];
-    for (const [id, label] of FILTERS.slice(1)) {
-      const items = list(found?.[id]);
-      if ((!all && page.filter !== id) || !items.length) continue;
-      if (id !== "songs") sections.push(shelf(label, items, { wrap: !all }));
-      else {
-        const shown = all ? items.slice(0, 5) : items;
-        sections.push(element("section", { className: "va-section" },
-          element("div", { className: "va-section-head" }, element("h2", { textContent: label })),
-          songTable(shown, { context: `search:${text}`, header: !all, album: !all })));
-      }
-    }
-    loading.replaceWith(...(sections.length ? sections : [note(`No results for “${text}”.`)]));
-    mark();
+      },
+      songTable, shelf, note, play, playCard, reason, mark });
   }
 
   // Liked songs, the user's own playlists, and albums, playlists and artists.
@@ -1294,6 +1239,14 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS);
   }
+
+  window.vdSearchPage.init({ input: query, play, openCard, cover, icon,
+    open: () => open("search"),
+    search: (text) => {
+      query.value = text;
+      clear.hidden = false;
+      runSearch();
+    } });
 
   query.addEventListener("input", typed);
   query.addEventListener("keydown", (event) => {

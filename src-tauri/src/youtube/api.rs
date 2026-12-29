@@ -56,16 +56,16 @@ pub enum Entry {
 
 #[derive(Serialize)]
 pub struct Shelf {
-    title: String,
-    items: Vec<Entry>,
+    pub title: String,
+    pub items: Vec<Entry>,
 }
 
 #[derive(Serialize)]
 pub struct Results {
-    songs: Vec<Song>,
-    albums: Vec<Card>,
-    artists: Vec<Card>,
-    playlists: Vec<Card>,
+    pub songs: Vec<Song>,
+    pub albums: Vec<Card>,
+    pub artists: Vec<Card>,
+    pub playlists: Vec<Card>,
 }
 
 #[derive(Serialize)]

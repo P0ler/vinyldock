@@ -1,0 +1,82 @@
+/* The frame, after Spotify's desktop app (shell.js). Loads after app.css. The
+   lyrics page and its player bar are left alone. */
+
+#app {
+  grid-template-columns: clamp(220px, 24vw, 300px) minmax(0, 1fr) auto;
+  grid-template-rows: 64px minmax(0, 1fr);
+  padding: 0 8px;
+  font-family: "Figtree", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
+}
+#app.va-wide { grid-template-columns: minmax(300px, 45vw) minmax(0, 1fr) auto; }
+#app > .va-side { grid-area: 2 / 1; }
+#app > .va-main { grid-area: 2 / 2; }
+/* A third column, such as the now playing panel. */
+#app > aside:not(.va-side) { grid-area: 2 / 3; min-height: 0; }
+
+/* ---- Top bar ---- */
+
+#app > .va-top {
+  position: relative;
+  grid-area: 1 / 1 / 2 / -1;
+  z-index: 8;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 530px) minmax(186px, 1fr);
+  height: 64px;
+  padding: 0;
+}
+#app > .va-top::before { content: none; }
+#app .va-top-left { display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+#app .va-top-centre { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+#app .va-top .va-gear { position: static; width: 32px; height: 32px; }
+body.sd-idle #app .va-top .va-gear { opacity: 1; pointer-events: auto; }
+#app .va-top .va-gear .va-icon { width: 22px; height: 22px; stroke-width: 2.8; }
+#app .va-history { background: none; color: #b3b3b3; }
+#app .va-history:hover:enabled { color: #fff; }
+#app .va-history + .va-history { margin: 0; }
+#app .va-history .va-icon { width: 22px; height: 22px; }
+#app .va-top-centre .va-nav { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #1f1f1f; color: #b3b3b3; }
+#app .va-top-centre .va-nav:hover { background: #2a2a2a; color: #fff; scale: 1.04; }
+#app .va-top-centre .va-nav[aria-current] { color: #fff; }
+#app .va-top-centre .va-nav span { display: none; }
+#app .va-top-centre .va-nav .va-icon { width: 24px; height: 24px; }
+#app .va-search { flex: 1 1 auto; max-width: 474px; height: 48px; gap: 12px; padding: 0 12px; border-radius: 24px; background: #1f1f1f; font-size: 16px; }
+#app .va-search > .va-icon { width: 24px; height: 24px; }
+#app .va-search input { text-overflow: ellipsis; }
+#app .va-browse { display: grid; flex: none; place-items: center; height: 24px; padding-left: 12px; border-left: 1px solid #7c7c7c; color: #b3b3b3; }
+#app .va-browse:hover { color: #fff; }
+#app .va-browse .va-icon { width: 24px; height: 24px; }
+#app .va-top .va-account { top: 16px; right: 148px; width: 32px; height: 32px; border-radius: 50%; background: #1f1f1f; box-shadow: 0 0 0 8px #1f1f1f; color: #fff; scale: 0.75; }
+
+#app .va-view { padding-top: 20px; }
+#app .va-columns { top: 0; }
+#app .va-menu { z-index: 9; }
+#app .va-welcome { z-index: 10; }
+
+/* ---- Your Library ---- */
+
+#app .va-side-head { padding: 12px 12px 8px 16px; gap: 4px; }
+#app .va-side-head > .va-icon { display: none; }
+#app .va-side-head h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#app .va-create { display: flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 12px; border-radius: 16px; background: #1f1f1f; font-weight: 700; }
+#app .va-create:hover { background: #2a2a2a; }
+#app .va-side-library .va-chips { padding: 4px 16px 8px; }
+#app .va-chip { height: 32px; border-radius: 16px; font-size: 14px; }
+#app .va-side-tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 4px 12px; }
+#app .va-side-tools .va-sort { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; color: #b3b3b3; font-size: 13px; }
+#app .va-side-tools .va-sort:hover { color: #fff; }
+#app .va-side-filter { flex: 1; width: 0; height: 32px; padding: 0 8px; border-radius: 4px; background: #2a2a2a; font-size: 13px; }
+#app .va-side-list { display: flex; flex-direction: column; padding: 0 8px 8px; }
+#app .va-side-list > li { flex: none; }
+#app .va-item { height: 64px; }
+#app .va-item .va-cover { width: 48px; height: 48px; }
+#app .va-item .va-name { font-size: 16px; }
+#app .va-item .va-sub { font-size: 14px; }
+
+/* ---- Player bar ---- */
+
+body:not([data-page="lyrics"]) > main#vd-bar { font-family: "Figtree", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif; }
+body:not([data-page="lyrics"]) > #vdk-queue-panel { top: 64px; }
+
+/* Like Spotify, the window and account buttons stay, except over the lyrics. */
+body.sd-idle:not([data-page="lyrics"]) #tb-buttons,
+body.sd-idle:not([data-page="lyrics"]) #app .va-account { opacity: 1; pointer-events: auto; }

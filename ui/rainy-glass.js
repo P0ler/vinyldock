@@ -58,7 +58,7 @@
       float gone = time * (0.16 + 0.42 * r.x) + r.y * 1.7;
       float turn = floor(gone / 1.7);
       vec3 s = hash(vec2(id + turn * 17.0, seed + 3.0));
-      if (s.x > 0.85) return;
+      if (s.x > 0.4) return; // Few runs at once, as on a real pane.
       float t = gone - turn * 1.7;
       float y = (t + sin(t * 13.0 + r.z * 6.0) / 24.0) * high * 1.25 - high * 0.2;
       float tail = high * (0.05 + 0.13 * s.y);

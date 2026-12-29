@@ -1,0 +1,92 @@
+/* The right-hand "now playing" panel (nowpanel.js). The app's window makes room
+   for it, under the top bar. */
+
+body.np-open #app { padding-right: 428px; }
+body.np-open #app > .va-top { margin-right: -420px; }
+
+#np {
+  position: fixed;
+  top: 64px;
+  right: 8px;
+  bottom: var(--bar, 88px);
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  width: 412px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #121212;
+  color: #fff;
+  font-family: "Figtree", "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: default;
+}
+#np[hidden], #np [hidden] { display: none !important; }
+#np :is(h2, h3, p) { margin: 0; }
+
+/* The global round button styles are undone here. */
+#np button {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#np button:hover:enabled { filter: none; }
+#np :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+#np svg,
+.np-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+#np header { display: flex; flex: none; align-items: center; gap: 12px; padding: 14px 16px; }
+#np h2 { flex: 1; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+#np .np-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #b3b3b3; }
+#np .np-close:hover { background: #1f1f1f; color: #fff; }
+
+#np .np-body { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+#np .np-body > * { flex: none; }
+
+#np .np-cover { aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #282828; }
+#np .np-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+#np .np-song { display: flex; align-items: center; gap: 12px; }
+#np .np-names { display: block; flex: 1; min-width: 0; }
+#np .np-title { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
+#np .np-artist { color: #b3b3b3; font-size: 15px; }
+#np .np-heart { flex: none; color: #b3b3b3; }
+#np .np-heart:hover { color: #fff; }
+#np .np-heart svg { width: 24px; height: 24px; }
+#np .np-heart[aria-pressed="true"] { color: #1ed760; }
+#np .np-heart[aria-pressed="true"] svg { fill: currentColor; }
+
+#np .np-lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--np-accent, #456) 55%, #121212);
+}
+#np .np-label { font-size: 14px; font-weight: 700; }
+#np .np-line { font-size: 22px; font-weight: 700; color: #ffffff80; overflow-wrap: anywhere; }
+#np .np-now { color: #fff; }
+
+#np .np-queue { padding: 12px 8px; border-radius: 8px; background: #1f1f1f; }
+#np h3 { padding: 0 8px 8px; font-size: 15px; font-weight: 700; }
+#np .np-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 6px; }
+#np .np-row:hover { background: #2a2a2a; }
+#np .np-thumb { flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 4px; background: #333; }
+#np .np-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#np :is(.np-name, .np-sub) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#np .np-sub { color: #b3b3b3; font-size: 13px; }
+
+@media (max-width: 1200px) {
+  html body .np-toggle { display: none !important; }
+}

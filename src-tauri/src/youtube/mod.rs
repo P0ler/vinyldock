@@ -62,7 +62,8 @@ fn is_video_id(id: &str) -> bool {
 /// Fetches the song at `index` and plays it.
 fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
     let item = queue.get(index).ok_or("no such song")?.clone();
-    if !is_video_id(&item.id) {
+    let spotify = item.id.starts_with("spotify:track:");
+    if !spotify && !is_video_id(&item.id) {
         return Err("not a YouTube video".into());
     }
     let request = REQUEST.fetch_add(1, SeqCst) + 1;
@@ -94,7 +95,7 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
         };
         let wanted = || REQUEST.load(SeqCst) == request;
         // Spotify's web player first, if signed in to Spotify.
-        match web_player::play(&app, &item.title, &item.artist, &wanted) {
+        match web_player::play(&app, &item.id, &item.title, &item.artist, &wanted) {
             Ok(()) => {
                 if wanted() {
                     if let Some(now) = now().as_mut() {
@@ -111,10 +112,19 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
         if !wanted() {
             return;
         }
-        // Then YouTube Music, and if nothing comes from it, yt-dlp.
-        let mut fetched = api::audio(&item.id, &mut sink);
+        // Then YouTube Music, and if nothing comes from it, yt-dlp. A song
+        // from Spotify is first looked up there by name.
+        let video = if spotify { video_for(&item.title, &item.artist) } else { Some(item.id.clone()) };
+        let Some(video) = video else {
+            if REQUEST.load(SeqCst) == request {
+                *now() = None;
+            }
+            let _ = started.send(Err("this song could not be found on YouTube Music".into()));
+            return;
+        };
+        let mut fetched = api::audio(&video, &mut sink);
         if fetched.is_err() && wanted() && !arriving::holds(&path) {
-            fetched = api::audio_by_ytdlp(&item.id, &mut sink).unwrap_or(fetched);
+            fetched = api::audio_by_ytdlp(&video, &mut sink).unwrap_or(fetched);
         }
         if let Some(error) = failed.or(fetched.err()) {
             eprintln!("youtube: {error}");
@@ -125,6 +135,12 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
         }
     });
     start.recv().unwrap_or(Ok(())) // Nothing is sent for a song passed over.
+}
+
+/// The YouTube Music video of a song known by name.
+fn video_for(title: &str, artist: &str) -> Option<String> {
+    let found = api::yt_search(format!("{title} {artist}")).ok()?;
+    found.songs.into_iter().map(|song| song.id).find(|id| is_video_id(id))
 }
 
 /// Writes down a part of the song. The first starts it playing, and answers true.

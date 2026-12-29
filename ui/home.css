@@ -1,0 +1,60 @@
+/* Home, laid out like Spotify's desktop app. */
+
+#app .va-home { background: #121212; isolation: isolate; container-type: inline-size; }
+
+@property --wash { syntax: "<color>"; inherits: true; initial-value: #404040; }
+#app .va-home { transition: --wash 0.6s; }
+#app .hm-wash {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 332px;
+  background: linear-gradient(#0000 0, #12121299 45%, #121212), var(--wash);
+  pointer-events: none;
+}
+
+#app .hm-chips { margin-top: 2px; }
+#app .hm-chips .va-chip { height: 32px; border-radius: 16px; background: #ffffff12; font-size: 14px; }
+#app .hm-chips .va-chip:hover { background: #ffffff1f; }
+#app .hm-chips .va-chip[aria-pressed="true"] { background: #fff; color: #000; }
+
+/* ---- Shortcut tiles ---- */
+
+#app .hm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+@container (width < 900px) { #app .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#app .hm-tile { position: relative; height: 48px; overflow: hidden; border-radius: 4px; background: #ffffff1a; transition: background 0.3s; }
+#app .hm-tile:is(:hover, :focus-within) { background: #ffffff33; }
+#app .hm-tile-body { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0; text-align: left; }
+#app .hm-tile-body .va-cover { width: 48px; height: 48px; border-radius: 0; box-shadow: 4px 0 12px #0000004d; }
+#app .hm-tile-body .va-name { flex: 1; min-width: 0; padding-right: 48px; overflow: hidden; font-size: 14px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+#app .hm-tile-play { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; opacity: 0; transition: opacity 0.2s; }
+#app .hm-tile-play .va-icon { width: 16px; height: 16px; fill: currentColor; }
+#app .hm-tile:is(:hover, :focus-within) .hm-tile-play { opacity: 1; }
+
+/* ---- Shelves ---- */
+
+#app .hm-section { margin-top: 32px; }
+#app .hm-section .va-section-head { gap: 16px; align-items: baseline; margin-bottom: 4px; }
+#app .hm-section h2 { min-width: 0; font-size: 24px; letter-spacing: -0.02em; }
+#app .hm-all { flex: none; margin-left: auto; color: #b3b3b3; font-size: 14px; font-weight: 700; }
+#app .hm-all:hover { color: #fff; text-decoration: underline; }
+
+/* Cards pad themselves, so the row hangs out to keep covers on the page's edge. */
+#app .hm-track { position: relative; margin: 0 -12px; }
+#app .hm-row { display: flex; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+#app .hm-row .va-card { flex: none; width: 180px; scroll-snap-align: start; }
+#app .hm-row.hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); row-gap: 8px; overflow: visible; }
+#app .hm-row.hm-grid .va-card { width: auto; min-width: 0; }
+#app .hm-row .va-card { transition: background 0.3s; }
+#app .hm-row .va-card:hover { background: #ffffff1a; }
+#app .hm-row .va-card-body { text-align: left; }
+#app .hm-row .va-card-body .va-name { display: block; overflow: hidden; font-size: 15px; white-space: nowrap; text-overflow: ellipsis; }
+#app .hm-row .va-card-body .va-sub { color: #b3b3b3; font-size: 13px; line-height: 1.35; }
+
+#app .hm-arrow { position: absolute; top: 74px; z-index: 2; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #1f1f1f; box-shadow: 0 4px 12px #000a; color: #fff; opacity: 0; transition: opacity 0.2s; }
+#app .hm-arrow[hidden] { display: none; }
+#app .hm-arrow:hover { scale: 1.06; }
+#app .hm-arrow .va-icon { width: 18px; height: 18px; }
+#app .hm-left { left: 4px; }
+#app .hm-right { right: 4px; }
+#app .hm-track:is(:hover, :focus-within) .hm-arrow { opacity: 1; }

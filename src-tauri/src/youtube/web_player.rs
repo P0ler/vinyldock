@@ -193,13 +193,16 @@ fn read(uri: &str) -> Option<(State, bool)> {
 }
 
 /// Finds the song and plays it. `wanted` turns false if another is chosen.
-pub fn play(app: &AppHandle, title: &str, artist: &str, wanted: &dyn Fn() -> bool) -> Result<(), String> {
+pub fn play(app: &AppHandle, id: &str, title: &str, artist: &str, wanted: &dyn Fn() -> bool) -> Result<(), String> {
     if !crate::spotify::spotify_status(app.clone()) {
         return Err("not signed in to Spotify".into());
     }
     // The search runs while the player is made ready.
     let found = std::thread::scope(|scope| {
-        let found = scope.spawn(|| find(app, title, artist));
+        let found = scope.spawn(|| match id.starts_with("spotify:track:") {
+            true => Ok(id.to_string()),
+            false => find(app, title, artist),
+        });
         prepare(app, &|| true).and_then(|()| found.join().map_err(|_| "the Spotify search failed".to_string())?)
     });
     let uri = found?;

@@ -323,8 +323,8 @@
   // many small ones. Each catches and then slips, but never goes back.
   function runs(ctx, w, h, time) {
     const unit = Math.min(w, h) / 700;
-    for (let i = 0; i < 200; i += 1) {
-      const big = i < 50;
+    for (let i = 0; i < 160; i += 1) {
+      const big = i < 10;
       const speed = big ? 0.14 + noise(i + 1) ** 2 * 0.45 : 0.05 + noise(i + 1) * 0.17;
       const gone = time * speed + noise(i + 2) * 1.3;
       const round = Math.floor(gone / 1.3);

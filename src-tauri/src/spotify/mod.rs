@@ -3,7 +3,10 @@
 //! only names are read: every song is played from YouTube Music. These are
 //! Spotify's internal interfaces and can change without notice.
 
+pub mod home;
 pub mod library;
+pub mod pathfinder;
+pub mod search;
 
 use crate::youtube::account::{challenge, guard, open_browser, random, wait_for_code, write_private};
 use librespot_core::{authentication::Credentials, config::SessionConfig, session::Session};
