@@ -4,6 +4,8 @@
 
 #[path = "pages.rs"]
 mod pages;
+#[path = "shows.rs"]
+mod shows;
 
 use super::pathfinder;
 use crate::youtube::api::{Card, Entry, Page, Shelf, Song};
@@ -57,7 +59,7 @@ fn song(track: &Value, uri: &str, album: &Value) -> Option<Song> {
     (song.id.starts_with("spotify:track:") && !song.title.is_empty()).then_some(song)
 }
 
-/// One thing on a shelf. Podcasts and the like are left out.
+/// One thing on a shelf. Kinds not known here are left out.
 fn entry(item: &Value) -> Option<Entry> {
     let entity = &item["content"]["data"];
     let uri = match item["uri"].as_str() {
@@ -83,6 +85,18 @@ fn entry(item: &Value) -> Option<Entry> {
             text(&entity["profile"]["name"]),
             "Artist".to_string(),
             image(&entity["visuals"]["avatarImage"]["sources"]),
+        ),
+        "Podcast" => (
+            "show",
+            text(&entity["name"]),
+            text(&entity["publisher"]["name"]),
+            image(&entity["coverArt"]["sources"]),
+        ),
+        "Episode" => (
+            "episode",
+            text(&entity["name"]),
+            text(&entity["podcastV2"]["data"]["name"]),
+            image(&entity["coverArt"]["sources"]),
         ),
         _ => return None,
     };
@@ -112,8 +126,14 @@ fn shelves(answer: &Value) -> Result<Vec<Shelf>, String> {
         if shelf.items.len() > 1 { full.push(shelf) } else { single.push(shelf) }
     }
     if !single.is_empty() {
-        let items = single.into_iter().flat_map(|shelf| shelf.items).collect();
-        full.push(Shelf { title: "Picked for you".to_string(), items });
+        let podcast = |entry: &Entry| matches!(entry, Entry::Card(card) if matches!(card.kind, "show" | "episode"));
+        let (spoken, music): (Vec<Entry>, Vec<Entry>) =
+            single.into_iter().flat_map(|shelf| shelf.items).partition(podcast);
+        for (title, items) in [("Picked for you", music), ("Episodes for you", spoken)] {
+            if !items.is_empty() {
+                full.push(Shelf { title: title.to_string(), items });
+            }
+        }
     }
     Ok(full)
 }
@@ -152,6 +172,8 @@ pub async fn sp_tracks(app: AppHandle, id: String) -> Result<Page, String> {
     match id.split(':').nth(1) {
         Some("album") => pages::album(&app, &id).await,
         Some("artist") => pages::artist(&app, &id).await,
+        Some("show") => shows::show(&app, &id).await,
+        Some("episode") => shows::episode(&app, &id).await,
         _ if id.contains(":playlist:") => pages::playlist(&app, &id).await,
         _ => Err("This Spotify page cannot be opened".into()),
     }
@@ -184,11 +206,12 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "For you");
         match &found[0].items[..] {
-            [Entry::Card(card), Entry::Song(song)] => {
+            [Entry::Card(card), Entry::Song(song), Entry::Card(show)] => {
+                assert_eq!((show.kind, show.title.as_str()), ("show", "P"));
                 assert_eq!((card.subtitle.as_str(), card.cover.as_str()), ("X", "m"));
                 assert_eq!((song.id.as_str(), song.duration), ("spotify:track:t", 2.0));
             }
-            _ => panic!("expected a card and a song"),
+            _ => panic!("expected a card, a song and a podcast"),
         }
         assert!(shelves(&json!({"home": {"__typename": "GenericError"}})).is_err());
     }

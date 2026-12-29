@@ -1,0 +1,55 @@
+/* A Spotify artist's page. Loaded after app.css. */
+
+#app .va-view.vp-artist { padding: 0 0 32px; background: none; }
+
+#app .vp-hero { position: relative; display: flex; align-items: flex-end; gap: 24px; height: 340px; padding: 0 24px 24px; overflow: hidden; color: #fff; }
+#app .vp-hero.vp-wash { background: linear-gradient(hsl(var(--hue) 45% 42%), hsl(var(--hue) 45% 28%)); }
+#app .vp-banner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+#app .vp-hero:not(.vp-wash)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0000 40%, #000000b3); }
+#app .vp-avatar { flex: none; width: 212px; height: 212px; border-radius: 50%; object-fit: cover; box-shadow: 0 4px 60px #00000080; }
+#app .vp-title { position: relative; z-index: 1; min-width: 0; }
+#app .vp-title h1 { margin: 4px 0 12px; font-size: 96px; font-weight: 900; line-height: 1.05; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+#app .vp-title h1.vp-long { font-size: 64px; }
+#app .vp-title p { margin: 0; font-size: 15px; }
+#app .vp-title .vp-verified { display: flex; align-items: center; gap: 8px; }
+#app .vp-verified i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #3d91f4; font-size: 13px; font-style: normal; font-weight: 800; }
+
+#app .vp-body { padding: 0 24px; background: linear-gradient(hsl(var(--hue) 40% 18% / 0.6), #0000 240px); }
+#app .vp-follow { height: 32px; padding: 0 16px; border: 1px solid #ffffff80; border-radius: 16px; color: #fff; font-size: 13px; font-weight: 700; }
+#app .vp-follow:hover { border-color: #fff; scale: 1.04; }
+
+#app .vp-sticky { position: sticky; top: 0; z-index: 2; height: 0; }
+#app .vp-bar { display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 24px; background: hsl(var(--hue) 40% 18%); box-shadow: 0 4px 12px #00000040; visibility: hidden; opacity: 0; transition: opacity 0.2s, visibility 0.2s; }
+#app .vp-on .vp-bar { visibility: visible; opacity: 1; }
+#app .vp-bar strong { overflow: hidden; color: #fff; font-size: 24px; white-space: nowrap; text-overflow: ellipsis; }
+#app .vp-small { width: 48px; height: 48px; }
+
+#app .va-row.vp-row { grid-template-columns: 28px minmax(0, 1fr) minmax(90px, 0.4fr) 32px 48px 28px; }
+#app .va-row.vp-row[hidden] { display: none; }
+#app .vp-row .vp-plays { font-variant-numeric: tabular-nums; text-align: right; }
+#app .vp-more { padding: 8px 12px; color: #a7a7a7; font-size: 13px; font-weight: 700; }
+#app .vp-more:hover { color: #fff; text-decoration: underline; }
+#app .vp-chips { display: flex; gap: 8px; margin-bottom: 8px; }
+#app .vp-chips .va-chip[aria-pressed="true"] { background: #fff; color: #000; }
+
+#app .vp-tour { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#app .vp-date { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: 8px; background: #ffffff0f; }
+#app .vp-day { display: flex; flex: none; flex-direction: column; align-items: center; width: 64px; padding: 8px 0; border-radius: 6px; background: #ffffff14; color: #fff; }
+#app .vp-day strong { font-size: 24px; }
+#app .vp-where { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: #a7a7a7; font-size: 13px; }
+#app .vp-where strong { color: #fff; font-size: 15px; }
+
+#app .vp-about { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; min-height: 480px; overflow: hidden; border-radius: 8px; background: #282828; color: #fff; text-align: left; }
+#app .vp-about img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#app .vp-about-text { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 80px 32px 32px; background: linear-gradient(#0000, #000000e6 80px); }
+#app .vp-bio { display: -webkit-box; overflow: hidden; line-height: 1.5; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#app .vp-open .vp-bio { display: block; }
+
+@container (max-width: 800px) {
+  #app .vp-hero { height: 280px; }
+  #app .vp-title h1, #app .vp-title h1.vp-long { font-size: 48px; }
+  #app .vp-avatar { width: 140px; height: 140px; }
+  #app .vp-tour { grid-template-columns: minmax(0, 1fr); }
+  #app .va-row.vp-row { grid-template-columns: 28px minmax(0, 1fr) 32px 48px 28px; }
+  #app .vp-row .vp-plays { display: none; }
+}

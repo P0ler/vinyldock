@@ -122,8 +122,60 @@
 
   // ---- Browse all ----
 
+  // Each tile wears the cover of the first playlist its search finds.
+  const ART_KEY = "vinyldock:tiles";
+  const AT_ONCE = 4;
+  let covers = null;
+  let busy = 0;
+  const waiting = [];
+
+  function savedCovers() {
+    try {
+      return JSON.parse(localStorage.getItem(ART_KEY)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  function picture(art, url) {
+    const image = el("img", "");
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.src = url;
+    art.replaceChildren(image);
+  }
+
+  async function next() {
+    if (busy >= AT_ONCE || !waiting.length) return;
+    busy += 1;
+    const [name, art] = waiting.shift();
+    try {
+      const found = await app.look(name);
+      const taken = new Set(Object.values(covers));
+      const all = [...(found?.playlists ?? []), ...(found?.albums ?? [])].map((card) => card.cover).filter(Boolean);
+      const url = all.find((cover) => !taken.has(cover)) ?? all[0];
+      if (url) {
+        covers[name] = url;
+        picture(art, url);
+        localStorage.setItem(ART_KEY, JSON.stringify(covers));
+      }
+    } catch (error) {
+      console.warn(`No picture for ${name}:`, error);
+    }
+    busy -= 1;
+    next();
+  }
+
+  function dress(name, art) {
+    covers ??= savedCovers();
+    if (covers[name]) return picture(art, covers[name]);
+    waiting.push([name, art]);
+    next();
+  }
+
   function browse(view) {
     const grid = el("div", "vs-browse");
+    waiting.length = 0;
     grid.append(...CATEGORIES.map(([name, colour]) => {
       const tile = el("button", "vs-category");
       tile.type = "button";
@@ -132,6 +184,7 @@
       art.setAttribute("aria-hidden", "true");
       tile.append(el("span", "vs-title", name), art);
       tile.addEventListener("click", () => app.search(name));
+      dress(name, art);
       return tile;
     }));
     view.append(el("h2", "vs-heading", "Browse all"), grid);

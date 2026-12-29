@@ -36,8 +36,9 @@
 }
 #app .vs-category { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; text-align: left; }
 #app .vs-title { position: absolute; top: 14px; left: 14px; max-width: 75%; color: #fff; font-size: clamp(15px, 2.4cqw, 24px); font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
-/* The tilted picture in the corner: a record on its sleeve. */
-#app .vs-art { position: absolute; right: -7%; bottom: -6%; width: 40%; aspect-ratio: 1; rotate: 25deg; border-radius: 4px; box-shadow: 0 4px 16px #0006; background: radial-gradient(circle, #fff 0 5%, #111 6% 12%, #ffffffb3 13% 24%, #111 25% 42%, #0000 43%), linear-gradient(135deg, #ffffff59, #00000066); }
+/* The tilted cover in the corner. */
+#app .vs-art { position: absolute; right: -7%; bottom: -6%; width: 40%; aspect-ratio: 1; overflow: hidden; rotate: 25deg; border-radius: 4px; box-shadow: 0 4px 16px #0006; background: #0003; }
+#app .vs-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* ---- Results ---- */
 

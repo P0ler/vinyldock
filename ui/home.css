@@ -21,6 +21,7 @@
 /* ---- Shortcut tiles ---- */
 
 #app .hm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+#app .hm-tiles[hidden] { display: none; }
 @container (width < 900px) { #app .hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #app .hm-tile { position: relative; height: 48px; overflow: hidden; border-radius: 4px; background: #ffffff1a; transition: background 0.3s; }
 #app .hm-tile:is(:hover, :focus-within) { background: #ffffff33; }

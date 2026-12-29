@@ -43,10 +43,12 @@
   };
 
   // Where every word of a poster goes, worked out once so nothing shifts later.
-  function compose(ctx, w, h, list, seed) {
+  function compose(ctx, w, h, list, seed, style) {
+    const font = style?.font ?? FONT;
+    const [first, second] = style?.hues ?? [];
     const texts = list.map((word) => word.text.toUpperCase());
     const measure = (text) => {
-      ctx.font = `900 100px ${FONT}`;
+      ctx.font = `900 100px ${font}`;
       return ctx.measureText(text).width / 100;
     };
     // The longest word is the huge one.
@@ -78,7 +80,7 @@
     for (const block of blocks) {
       const size = block.size * squeeze;
       y += size * 1.04;
-      ctx.font = `900 ${size}px ${FONT}`;
+      ctx.font = `900 ${size}px ${font}`;
       let x = w / 2 - (width * squeeze) / 2 + width * squeeze * block.indent;
       for (const i of block.row) {
         placed[i] = { text: texts[i], x, y: y - size * 0.18, size, tone: block.tone, width: ctx.measureText(texts[i]).width };
@@ -87,19 +89,22 @@
     }
     return {
       placed,
+      font,
       born: [],
-      colors: PALETTES[Math.floor(noise(seed + 3) * PALETTES.length)],
+      colors: first === undefined
+        ? PALETTES[Math.floor(noise(seed + 3) * PALETTES.length)]
+        : [`hsl(${first} 90% 68%)`, `hsl(${second} 95% 64%)`, "#fff6ee"],
       tilt: (noise(seed + 7) - 0.5) * 0.15,
-      sign: signFor(list[hero].text),
+      sign: signFor(list[hero].text) || (style?.sign ?? ""),
       hero,
     };
   }
 
   // One word, its letters popping up one after another.
-  function word(ctx, place, color, age) {
+  function word(ctx, place, color, age, font) {
     ctx.save();
     ctx.translate(place.x, place.y);
-    ctx.font = `900 ${place.size}px ${FONT}`;
+    ctx.font = `900 ${place.size}px ${font}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = color;
@@ -135,7 +140,7 @@
     ctx.translate(-w / 2, -h * 0.46);
     page.placed.forEach((place, i) => {
       if (page.born[i] === undefined) return;
-      word(ctx, place, page.colors[place.tone], reduced.matches ? 1e4 : now - page.born[i]);
+      word(ctx, place, page.colors[place.tone], reduced.matches ? 1e4 : now - page.born[i], page.font);
     });
     const hero = page.placed[page.hero];
     if (page.sign && page.born[page.hero] !== undefined) {
@@ -156,15 +161,15 @@
   let left = null; // { page, at }
 
   // Drawn over what is already there. `list` is the line's words with their start times; `elapsed` is into the line.
-  function draw(ctx, w, h, list, elapsed, seed) {
+  function draw(ctx, w, h, list, elapsed, seed, style) {
     const now = performance.now();
     const sung = reduced.matches ? list.length - 1 : Math.max(list.findLastIndex((one) => one.at <= elapsed), 0);
     const turn = Math.floor(sung / PAGE);
     const part = list.slice(turn * PAGE, (turn + 1) * PAGE);
-    const key = `${seed}|${turn}|${w}x${h}|${part.map((one) => one.text).join(" ")}`;
+    const key = `${seed}|${turn}|${style?.hues}|${style?.font}|${w}x${h}|${part.map((one) => one.text).join(" ")}`;
     if (key !== shown?.key) {
       if (shown) left = { page: shown.page, at: now };
-      shown = { key, since: now, page: compose(ctx, w, h, part, seed + turn) };
+      shown = { key, since: now, page: compose(ctx, w, h, part, seed + turn, style) };
     }
     const { page, since } = shown;
     for (let i = 0; i <= sung - turn * PAGE; i += 1) page.born[i] ??= now;

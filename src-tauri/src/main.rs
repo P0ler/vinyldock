@@ -139,6 +139,7 @@ fn main() {
             spotify::library::spotify_playlists,
             spotify::search::sp_search,
             spotify::search::sp_premium,
+            spotify::artist::sp_artist,
             spotify::home::sp_home,
             spotify::home::sp_tracks,
             youtube::api::yt_search,

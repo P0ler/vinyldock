@@ -6,7 +6,7 @@
   const RECENT_SONGS = 30;
   const RECENT_CARDS = 12;
   const SEARCH_DELAY_MS = 350;
-  const KINDS = { album: "Album", playlist: "Playlist", artist: "Artist" };
+  const KINDS = { album: "Album", playlist: "Playlist", artist: "Artist", show: "Show", episode: "Episode" };
   const ICONS = {
     user: "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8 M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500",
     home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
@@ -340,7 +340,8 @@
     if (name === "search") query.focus();
   }
 
-  const openCard = (card) => open(card.kind, { id: card.id, card });
+  // An episode has no page of its own: it plays.
+  const openCard = (card) => (card.kind === "episode" ? playCard(card) : open(card.kind, { id: card.id, card }));
 
   // ---- Songs from the server, kept so that going back is instant ----
 
@@ -1062,6 +1063,27 @@
         art: cover(playlist.songs[0]?.cover), tint: hue(playlist.id) });
       return;
     }
+    // artist-page.js draws Spotify's artists; if that fails, the page below does.
+    if (page.id.startsWith("spotify:artist:")) {
+      const waiting = note("Loading artist…");
+      view.append(waiting);
+      try {
+        const data = await fetched(`artist:${page.id}`, "sp_artist", { id: page.id });
+        if (request !== renders) return;
+        waiting.remove();
+        setTint(hue(data.name));
+        window.vdArtistPage.render({ view, scroller, id: page.id, button, icon, cover, card, shelf, heart,
+          songMenu, showMenu, play, toggle, time, shuffled, isSaved, toggleSaved, mark,
+          context: () => queueContext }, data);
+        scroller.scrollTop = page.scroll ?? 0;
+        return;
+      } catch (error) {
+        if (request !== renders) return;
+        console.warn("sp_artist failed:", error);
+        view.replaceChildren();
+        view.className = "va-view";
+      }
+    }
     const slow = isSpotify(page.id);
     const loading = note(slow ? SPOTIFY_WAIT : "Loading songs…");
     if (slow) {
@@ -1241,6 +1263,7 @@
   }
 
   window.vdSearchPage.init({ input: query, play, openCard, cover, icon,
+    look: (text) => fetched(`search:${text}`, "yt_search", { query: text }),
     open: () => open("search"),
     search: (text) => {
       query.value = text;

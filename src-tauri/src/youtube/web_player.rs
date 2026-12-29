@@ -199,7 +199,7 @@ pub fn play(app: &AppHandle, id: &str, title: &str, artist: &str, wanted: &dyn F
     }
     // The search runs while the player is made ready.
     let found = std::thread::scope(|scope| {
-        let found = scope.spawn(|| match id.starts_with("spotify:track:") {
+        let found = scope.spawn(|| match id.starts_with("spotify:track:") || id.starts_with("spotify:episode:") {
             true => Ok(id.to_string()),
             false => find(app, title, artist),
         });
@@ -220,8 +220,9 @@ pub fn play(app: &AppHandle, id: &str, title: &str, artist: &str, wanted: &dyn F
         }
         if let Some((state, _)) = read(&uri).filter(|(state, moved_on)| state.playing && !moved_on) {
             *held() = Some(state);
-            let id = uri.trim_start_matches("spotify:track:").to_string();
-            *TRACK.lock().unwrap_or_else(|e| e.into_inner()) = Some((title.to_string(), id));
+            // Only a track has lyrics of Spotify's own to ask for.
+            let track = uri.strip_prefix("spotify:track:").map(|id| (title.to_string(), id.to_string()));
+            *TRACK.lock().unwrap_or_else(|e| e.into_inner()) = track;
             // The lyrics are asked for again: Spotify's own can be had now.
             let _ = app.emit_to("main", "web-player-playing", ());
             watch(uri, WATCHED.fetch_add(1, SeqCst) + 1);

@@ -62,7 +62,8 @@ fn is_video_id(id: &str) -> bool {
 /// Fetches the song at `index` and plays it.
 fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
     let item = queue.get(index).ok_or("no such song")?.clone();
-    let spotify = item.id.starts_with("spotify:track:");
+    let episode = item.id.starts_with("spotify:episode:");
+    let spotify = episode || item.id.starts_with("spotify:track:");
     if !spotify && !is_video_id(&item.id) {
         return Err("not a YouTube video".into());
     }
@@ -110,6 +111,12 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
             Err(error) => eprintln!("spotify web player: {error}"),
         }
         if !wanted() {
+            return;
+        }
+        // A podcast episode is only on Spotify.
+        if episode {
+            *now() = None;
+            let _ = started.send(Err("this episode could not be played by Spotify".into()));
             return;
         }
         // Then YouTube Music, and if nothing comes from it, yt-dlp. A song

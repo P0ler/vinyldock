@@ -5,6 +5,10 @@
   // The liked list already has its own tile, under whichever name a service gives it.
   const isLikes = (it) => /:collection$|^(VL)?LL$/.test(it.id) || /^liked (songs|music)$/i.test(it.name ?? it.title ?? "");
 
+  const isPodcast = (it) => it.kind === "show" || it.kind === "episode" || /^spotify:(show|episode):/.test(it.id);
+  // Whether the chosen chip lets an item through.
+  const shown = (it) => filter === "all" || isPodcast(it) === (filter === "podcasts");
+
   let app = null; // The helpers of the latest render.
   let filter = "all";
   const expanded = new Set(); // Titles of the shelves shown as grids.
@@ -63,7 +67,7 @@
       play: app.playLiked }];
     const seen = new Set(["liked"]);
     const add = (entry) => {
-      if (entries.length < TILES && !seen.has(entry.id) && !isLikes(entry)) entries.push(entry);
+      if (entries.length < TILES && shown(entry) && !seen.has(entry.id) && !isLikes(entry)) entries.push(entry);
       seen.add(entry.id);
     };
     const addCard = (it) => add({ id: it.id, name: it.title, picture: it.cover,
@@ -79,7 +83,8 @@
         play: playlist.songs.length ? () => app.play(playlist.songs, 0, playlist.id) : null });
     }
     [...library.saved, ...account, ...spotify].forEach(addCard);
-    return entries;
+    // Liked Songs is music, and there is no podcast tile.
+    return filter === "podcasts" ? [] : entries;
   }
 
   function tile(entry) {
@@ -101,7 +106,9 @@
     const key = entries.map((it) => `${it.id} ${it.name} ${it.picture} ${Boolean(it.play)}`).join("\n");
     if (grid.dataset.key === key) return;
     grid.dataset.key = key;
+    grid.hidden = !entries.length;
     grid.replaceChildren(...entries.map(tile));
+    if (!entries.length) return;
     wash(entries[0]);
     grid.onpointerleave = () => wash(entries[0]);
   }
@@ -147,7 +154,7 @@
     const { view, element, button, list } = app;
     view.classList.add("va-home");
     const body = element("div", {});
-    const chips = [["all", "All"], ["music", "Music"]].map(([id, label]) => {
+    const chips = [["all", "All"], ["music", "Music"], ["podcasts", "Podcasts"]].map(([id, label]) => {
       const chip = button("va-chip", "", () => {
         filter = id;
         view.replaceChildren();
@@ -162,16 +169,17 @@
       element("div", { className: "hm-tiles" }), body);
     tiles();
 
-    const { recent } = app.data().library;
+    const recent = app.data().library.recent.filter(shown);
     if (recent.length) body.append(shelf("Recently played", recent.slice(0, 20)));
     const loading = app.note("Loading…");
     body.append(loading);
     try {
       const sections = await app.fetched("home", "yt_home");
       if (!fresh() || !body.isConnected) return;
-      // "Music" leaves out anything spoken.
-      const shelves = list(sections).filter((section) => list(section.items).length
-        && !(filter === "music" && /podcast|episode|audiobook|shows? /i.test(section.title)));
+      // A shelf the chip empties is left out.
+      const shelves = list(sections)
+        .map((section) => ({ title: section.title, items: list(section.items).filter(shown) }))
+        .filter((section) => section.items.length);
       loading.replaceWith(...shelves.map((section) => shelf(section.title, section.items)));
       if (!shelves.length) body.append(app.note("Nothing to show yet. Search for something to play."));
     } catch (error) {

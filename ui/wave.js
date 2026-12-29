@@ -99,24 +99,156 @@
     for (let s = 0; s <= steps; s += 1) ctx.lineTo((s / steps) * length, height(s / steps));
   }
 
-  const EDGES = {
-    // A liquid wave with a bright rim.
-    constellation(length, depth, time, colors) {
-      const height = (u) =>
-        2 + at(u) ** 2 * depth * (0.65 + 0.35 * Math.sin(u * length * 0.045 - time * 7)) * taper(u);
-      trace(length, 8, height);
-      ctx.lineTo(length, 0);
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = fade(depth, colors[0]);
-      ctx.fill();
-      ctx.globalAlpha = 0.95;
-      ctx.strokeStyle = across(length, colors);
-      ctx.lineWidth = 2;
-      ctx.shadowColor = "#000a"; // Keeps the line visible on a cover of its own colour.
-      ctx.shadowBlur = 6;
+  // Constellation: one closed loop round the window, drawn as three ribbons.
+  // `soft` is the levels smoothed again, in time and across neighbouring bands.
+  const soft = new Array(BANDS).fill(0);
+  const eased = new Array(BANDS).fill(0);
+  let before = 0;
+
+  function smooth(now) {
+    const dt = Math.min((now - before) / 1000, 0.1);
+    before = now;
+    for (let i = 0; i < BANDS; i += 1) {
+      const target = Math.min(1, Math.max(0, heard[i] ?? 0));
+      eased[i] += (target - eased[i]) * (1 - Math.exp(-dt / (target > eased[i] ? 0.07 : 0.28)));
+    }
+    for (let i = 0; i < BANDS; i += 1) {
+      const near = (step) => eased[Math.min(BANDS - 1, Math.max(0, i + step))];
+      soft[i] = (near(-2) + 4 * near(-1) + 6 * eased[i] + 4 * near(1) + near(2)) / 16;
+    }
+  }
+
+  // A Catmull-Rom spline through the bands, so no band shows as a corner.
+  function curve(spot) {
+    const i = Math.floor(spot);
+    const t = spot - i;
+    const p = (step) => soft[Math.min(BANDS - 1, Math.max(0, i + step))];
+    const [a, b, c, d] = [p(-1), p(0), p(1), p(2)];
+    const value = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+    return Math.max(0, value);
+  }
+
+  // Points evenly round a rounded rectangle, each with the way inwards.
+  let loop = [];
+  let loopSize = "";
+  function outline(w, h) {
+    if (loopSize === `${w}x${h}`) return loop;
+    loopSize = `${w}x${h}`;
+    const r = Math.min(56, w / 4, h / 4);
+    const quarter = (Math.PI * r) / 2;
+    const parts = [];
+    // Each side starts at its left end, seen from inside, then turns a corner.
+    [[r, 0, 1, 0, w], [w, r, 0, 1, h], [w - r, h, -1, 0, w], [0, h - r, 0, -1, h]].forEach(
+      ([x, y, dx, dy, length]) => {
+        const flat = length - 2 * r;
+        parts.push({ length: flat, at: (d) => [x + dx * d, y + dy * d, -dy, dx, (r + d) / length, length] });
+        const cx = x + dx * flat - dy * r;
+        const cy = y + dy * flat + dx * r;
+        parts.push({
+          length: quarter,
+          at: (d) => {
+            const turn = Math.atan2(-dx, dy) + d / r;
+            const [ox, oy] = [Math.cos(turn), Math.sin(turn)];
+            return [cx + ox * r, cy + oy * r, -ox, -oy, 0, length];
+          },
+        });
+      });
+    const total = parts.reduce((sum, part) => sum + part.length, 0);
+    const count = Math.round(total / 10);
+    loop = [];
+    let part = 0;
+    let start = 0;
+    for (let n = 0; n < count; n += 1) {
+      const s = (n / count) * total;
+      while (s > start + parts[part].length) start += parts[part++].length;
+      const [x, y, nx, ny, u, length] = parts[part].at(s - start);
+      // Low at the corners, where the buttons are, rising without a crease.
+      const t = Math.min(1, (Math.min(u, 1 - u) * length) / (length * 0.24));
+      loop.push({
+        x, y, nx, ny,
+        around: s / total,
+        total,
+        room: t * t * (3 - 2 * t),
+        // Bass in the middle of a side, treble towards its ends.
+        spot: (0.5 + 0.5 * Math.cos(2 * Math.PI * u)) * (BANDS - 1),
+      });
+    }
+    return loop;
+  }
+
+  // A closed curve through the midpoints of the points: smooth all the way round.
+  function ribbon(points) {
+    const last = points[points.length - 1];
+    ctx.moveTo((last[0] + points[0][0]) / 2, (last[1] + points[0][1]) / 2);
+    points.forEach(([x, y], i) => {
+      const [nx, ny] = points[(i + 1) % points.length];
+      ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+    });
+    ctx.closePath();
+  }
+
+  // Back to front: how high, how fast, how long its waves are, how solid.
+  const LAYERS = [
+    { high: 1, speed: 0.55, wave: 520, fill: 0.14, line: 0.3 },
+    { high: 0.78, speed: -0.95, wave: 360, fill: 0.18, line: 0.45 },
+    { high: 0.55, speed: 1.5, wave: 250, fill: 0.24, line: 0.95 },
+  ];
+
+  function liquid(w, h, depth, time, [color, other]) {
+    const points = outline(w, h);
+    const mean = (from, to) => soft.slice(from, to).reduce((a, b) => a + b, 0) / (to - from);
+    const bass = mean(0, 5);
+    const treble = mean(17, BANDS);
+    ctx.lineJoin = "round";
+    LAYERS.forEach((layer, index) => {
+      // Whole numbers of waves, so the loop meets itself.
+      const waves = (length) => Math.max(1, Math.round(points[0].total / length)) * 2 * Math.PI;
+      const long = waves(layer.wave);
+      const mid = waves(layer.wave * 0.47);
+      const fine = waves(84 + index * 9);
+      const drift = time * layer.speed;
+      const inner = points.map(({ x, y, nx, ny, around, room, spot }) => {
+        const roll = 0.65 * Math.sin(around * long + drift * 2 + index * 2) +
+          0.35 * Math.sin(around * mid - drift * 3.1 + index);
+        const swell = curve(spot) ** 1.4 * 0.7 + bass * bass * 0.5;
+        const ripple = treble * 5 * Math.sin(around * fine + time * (index % 2 ? -5 : 5));
+        const height = 3 + index + 2.5 * roll +
+          room * layer.high * (4 + 3 * roll + Math.max(0, depth * swell * (0.72 + 0.28 * roll) + ripple));
+        const reach = Math.min(height, depth + 2);
+        return [x + nx * reach, y + ny * reach];
+      });
+      const tint = ctx.createConicGradient(drift * 0.25, w / 2, h / 2);
+      const pair = index === 1 ? [other, color] : [color, other];
+      [0, 0.25, 0.5, 0.75, 1].forEach((stop, i) => tint.addColorStop(stop, pair[i % 2]));
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ribbon(inner);
+      ctx.fillStyle = tint;
+      ctx.globalAlpha = layer.fill;
+      ctx.fill("evenodd");
+      ctx.beginPath();
+      ribbon(inner);
+      // Wide faint strokes make the glow: far cheaper than a blurred shadow.
+      if (index === LAYERS.length - 1) {
+        ctx.strokeStyle = "#000";
+        ctx.globalAlpha = 0.14;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = tint;
+        for (const [width, alpha] of [[12, 0.07], [6, 0.16]]) {
+          ctx.lineWidth = width;
+          ctx.globalAlpha = alpha;
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = tint;
+      ctx.globalAlpha = layer.line;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
-      ctx.shadowBlur = 0;
-    },
+    });
+  }
+
+  const EDGES = {
     // Cinematic Glass: slow curtains of light, like an aurora.
     cinema(length, depth, time, colors, seed) {
       const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
@@ -174,8 +306,13 @@
     }
     const depth = Math.min(w, h) * 0.1;
     const time = now / 1000;
-    const edge = EDGES[document.body.dataset.theme] ?? EDGES.constellation;
+    const edge = EDGES[document.body.dataset.theme];
+    if (!edge) {
+      smooth(now);
+      liquid(w, h, depth, time, window.VinylAccent);
+    }
     for (const [x, y, turn, length] of [[0, 0, 0, w], [w, 0, 1, h], [w, h, 2, w], [0, h, 3, h]]) {
+      if (!edge) break;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate((turn * Math.PI) / 2);
@@ -183,10 +320,13 @@
       ctx.restore();
     }
     ctx.globalAlpha = 1;
-    // In silence the edge stands still, so the picture just drawn stays and only
-    // the sound is listened for. Redrawing it at every refresh costs a lot.
+    // In silence the loop keeps drifting, slowly; the other edges stand still, and only the
+    // sound is listened for. Redrawing at every refresh costs a lot.
     if (heard.some((level) => level > 0) || levels.some((level) => level > 0.004)) {
       frame = requestAnimationFrame(draw);
+    } else if (!edge) {
+      clearTimeout(rest);
+      rest = setTimeout(wake, 50);
     } else {
       rest = setTimeout(listen, 200);
     }

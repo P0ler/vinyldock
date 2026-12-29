@@ -1,7 +1,7 @@
 // Kinetic Stage: one huge word at a time over the cover art, in a few different
 // looks, in the manner of a "party mode" lyric video. Each song gets one of
-// several styles: its own looks, lettering and way of arriving, and goes through
-// the extra effects in fx/ in its own order. Load after fx/, before themes.js.
+// several styles of lettering and arriving; what the words are about picks the
+// effects and colours (kinetic-mood.js). Load after fx/, before themes.js.
 (() => {
   const BLOCK = '"Segoe UI Black", "Arial Black", sans-serif';
   const ROUND = '"Arial Rounded MT Bold", "Segoe UI Variable Display", "Segoe UI", sans-serif';
@@ -46,12 +46,6 @@
       before += sizes[i];
       return word;
     });
-  }
-
-  // Rapping too quick to follow word by word always makes a poster.
-  const FAST_WORD_MS = 260;
-  function isFast(list) {
-    return list.length >= 5 && (list[list.length - 1].at - list[0].at) / (list.length - 1) < FAST_WORD_MS;
   }
 
   // What is shown at once: a single word when there is time to read it.
@@ -114,15 +108,13 @@
     let next = hash % STYLES.length;
     if (next === chosen) next = (next + 1) % STYLES.length; // Never the same twice running.
     chosen = next;
-    // Each song goes through the extra effects in its own order.
-    order = extras.map((name, i) => [noise((hash % 9973) + i * 13), name]).sort((a, b) => a[0] - b[0]).map((pair) => pair[1]);
-    turn = 0;
   });
 
-  // ---- Colours, taken from the cover through wave.js ----
+  // ---- Colours: the mood's, or else the cover's, taken through wave.js ----
 
+  let mood = null; // VinylMood.forLine of the line being shown
   const hues = () =>
-    (window.VinylAccent ?? []).map((color) => Number(/hsl\((\d+)/.exec(color)?.[1] ?? NaN)).filter(Number.isFinite);
+    mood?.hues ?? (window.VinylAccent ?? []).map((color) => Number(/hsl\((\d+)/.exec(color)?.[1] ?? NaN)).filter(Number.isFinite);
   const extrude = () => `hsl(${hues()[0] ?? 22} 88% 52%)`;
   const cardColor = (n) => {
     const [first = 18, second = 150] = hues();
@@ -530,10 +522,6 @@
     };
     return name;
   });
-  let order = [...extras];
-  let turn = 0;
-  let turnKey = "";
-
   // Where a word starts from, `left` falling from 1 to 0 as it arrives.
   const ENTRIES = {
     pop: (ctx, left, t) => ctx.scale(0.62 + 0.38 * pop(t), 0.62 + 0.38 * pop(t)),
@@ -550,22 +538,10 @@
     },
   };
 
-  // A whole line keeps to one gentle look, or mixes the others word by word.
-  function look(list, index, seed) {
-    const { looks } = STYLES[chosen];
-    // Two phrases in three get the next extra effect, so none comes round soon.
-    if (order.length && (seed + index) % 3 !== 0) {
-      if (turnKey !== `${seed}|${index}`) {
-        turnKey = `${seed}|${index}`;
-        turn += 1;
-      }
-      return order[turn % order.length];
-    }
-    if (looks.includes("soft") && Math.floor(noise(seed) * 3) === 0) return "soft";
-    const roll = noise(seed + index * 7 + 1);
-    // Splitting needs a word before and letters enough to break.
-    const loud = looks.filter((name) => name !== "soft" && (name !== "split" || (index > 0 && [...list[index]].length >= 4 && !list[index].includes(" "))));
-    return loud[Math.floor(roll * loud.length)] ?? "block";
+  // The line's effects, one after another: the same line always gets the same.
+  function look(index) {
+    const names = (mood?.effects ?? ["block"]).filter((name) => LOOKS[name]);
+    return names[(mood.seed + index) % names.length] ?? "block";
   }
 
   let key = "";
@@ -575,15 +551,19 @@
 
   function kinetic(ctx, w, h, time) {
     const timed = line ? words() : [];
-    // Now and then a line gathers into a poster (kinetic-club.js); the rest go
-    // through the one-word effects.
+    // Many lines gather into a poster (kinetic-club.js); the rest go through the
+    // one-word effects.
     const mark = line ? Math.round(line.startMs / 10) : 0;
-    if (window.VinylClub && timed.length >= 3 && (isFast(timed) || noise(mark + 5) < 0.2)) {
+    mood = line ? window.VinylMood.forLine(line) : null;
+    if (mood?.style != null) chosen = mood.style;
+    if (window.VinylClub && timed.length >= 3 && mood.poster) {
       key = shown = "";
       leaving = null;
       const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
       backdrop(ctx, w, h, time, 0);
-      window.VinylClub.draw(ctx, w, h, timed, elapsed, mark);
+      window.VinylClub.draw(ctx, w, h, timed, elapsed, mark, {
+        hues: mood.hues, sign: mood.sign, font: STYLES[chosen].heavy,
+      });
       return;
     }
     const groups = line ? phrases() : [];
@@ -621,7 +601,7 @@
     if (index < 0) return; // No lyrics: just the cover.
 
     const seed = Math.round(line.startMs / 10);
-    const style = look(list, index, seed);
+    const style = look(index);
     const enter = reduced.matches ? 1 : clamp(age / (STYLES[chosen].enter === "pop" ? 190 : 260));
     ctx.save();
     ctx.translate(w / 2, cy);

@@ -3,6 +3,7 @@
 //! only names are read: every song is played from YouTube Music. These are
 //! Spotify's internal interfaces and can change without notice.
 
+pub mod artist;
 pub mod home;
 pub mod library;
 pub mod pathfinder;
