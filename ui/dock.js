@@ -176,7 +176,8 @@
     mute.replaceChildren(icon(volume === 0 ? "mute" : volume < 0.5 ? "low" : "volume"));
     label(mute, volume === 0 ? "Unmute" : "Mute");
     save(VOLUME_KEY, String(volume));
-    call("app_volume", { volume });
+    // Hearing is not linear: cubed, the slider sounds even, and halfway is quiet.
+    call("app_volume", { volume: volume ** 3 });
   }
 
   slider.addEventListener("input", () => setVolume(Number(slider.value)));
