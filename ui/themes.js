@@ -162,7 +162,9 @@
   function tick(now) {
     frame = 0;
     if (!animating()) return;
-    if (now - last >= (SMOOTH.has(look.theme) ? 15 : 30)) {
+    // Kinetic's big words step visibly at 60, so it follows a fast screen (up to 165).
+    const least = look.theme === "kinetic" ? 5.5 : SMOOTH.has(look.theme) ? 15 : 30;
+    if (now - last >= least) {
       time += Math.min(now - last, 100) / 1000;
       last = now;
       draw();
