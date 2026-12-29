@@ -268,18 +268,18 @@ sequenceDiagram
 
 ### Code breakdown
 
-Lines in the source files, including comments, blank lines and tests, counted on 28 December 2026 (about 17,800 in all).
+Lines in the source files, including comments, blank lines and tests, counted on 29 December 2026 (about 18,100 in all).
 
 ```mermaid
 pie showData title Lines of code by area
-    "Front end JavaScript" : 7338
+    "Front end JavaScript" : 7373
     "Audio effects (Rust)" : 1994
     "Effects on other apps (Rust)" : 1721
     "Local player (Rust)" : 1659
-    "App, lyrics and Windows (Rust)" : 1658
-    "Front end CSS and HTML" : 1640
-    "YouTube Music (Rust)" : 1307
-    "Spotify sign-in (Rust)" : 532
+    "App, lyrics and Windows (Rust)" : 1739
+    "Front end CSS and HTML" : 1646
+    "YouTube Music (Rust)" : 1331
+    "Spotify sign-in (Rust)" : 637
 ```
 
 ## Roadmap
@@ -345,10 +345,10 @@ There are [Linux](#linux) and [macOS](#macos) builds with fewer features, which 
 
 vinyldock has no server of its own and no analytics code. It does send data to other services:
 
-- Searches, browsing and the songs you play are requested from YouTube Music, and cover pictures are loaded from Google's image servers.
+- Searches, browsing and the songs you play are requested from YouTube Music, and cover pictures are loaded from Google's image servers. If you sign in to Spotify, your playlists' covers are loaded from Spotify's image servers.
 - The title, artist, album and length of the current song, including one playing in another app, go to [LRCLIB](https://lrclib.net) for lyrics. The iTunes Search API receives the title and artist for large cover art.
 - If you sign in to Google, your playlists are read from Google. The sign-in is stored on your PC until you sign out: encrypted for your Windows account on Windows, and on Linux and macOS in a file only your user can read, not encrypted.
-- If you sign in to Spotify, your playlist names and songs are read from Spotify. The sign-in is stored the same way. The list of matched songs is kept unencrypted. Signing out deletes both.
+- If you sign in to Spotify, your playlist names and songs are read from Spotify. The sign-in is stored the same way. The list of matched songs and the addresses of playlist covers are kept unencrypted. Signing out deletes all of these.
 - Copying a Spotify playlist by link requests its public page from Spotify.
 - On Windows, the animated window edges listen to your PC's sound output while on screen; none of it is saved or sent. On Linux and macOS they follow only vinyldock's own player.
 
