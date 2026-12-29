@@ -5,7 +5,7 @@
   const FONT = '"League Spartan", "Segoe UI Black", "Segoe UI", "Arial Black", sans-serif';
   const ROWS = 3; // Rows on the screen at once; a longer line takes turns.
   const ENTER_MS = 320;
-  const LEAVE_MS = 420;
+  const LEAVE_MS = 220;
   const GLITCH_MS = 220;
   const SERIF = '"Bodoni MT Condensed", "Bodoni MT", "Didot", "Times New Roman", serif';
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -367,6 +367,8 @@
       else drawPage(ctx, w, h, leaving.page, (1 - gone) ** 2, passed, scale);
     }
     if (page) drawPage(ctx, w, h, page, 1, passed, scale);
+    // The water is drawn by rainy-glass.js; without it, flat beads and runs.
+    if (window.RainGlass?.(ctx, reduced.matches ? 0 : time)) return;
     beads(w, h, scale);
     ctx.drawImage(pane, 0, 0, w, h);
     runs(ctx, w, h, reduced.matches ? 0 : time);
