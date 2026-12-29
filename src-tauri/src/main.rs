@@ -137,6 +137,8 @@ fn main() {
             spotify::spotify_sign_in,
             spotify::spotify_sign_out,
             spotify::library::spotify_playlists,
+            spotify::likes::spotify_like,
+            spotify::likes::spotify_liked_ids,
             spotify::search::sp_search,
             spotify::search::sp_premium,
             spotify::artist::sp_artist,

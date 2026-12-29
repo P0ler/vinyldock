@@ -6,6 +6,7 @@
 pub mod artist;
 pub mod home;
 pub mod library;
+pub mod likes;
 pub mod pathfinder;
 pub mod search;
 

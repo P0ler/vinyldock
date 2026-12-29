@@ -40,8 +40,8 @@ static BUSY: Mutex<Option<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = Mutex
 
 /// What is kept for one list: every song looked up, found or not.
 #[derive(Serialize, Deserialize, Default)]
-struct Matched {
-    found: HashMap<String, Option<Song>>,
+pub(super) struct Matched {
+    pub(super) found: HashMap<String, Option<Song>>,
 }
 
 impl Matched {
@@ -228,7 +228,7 @@ async fn page_at(session: &Session, url: &str) -> Result<ContextPage, String> {
 }
 
 /// Every song of a list. Part of a list is an error, not a shorter list.
-async fn uris_in(session: &Session, context: &str) -> Result<Vec<String>, String> {
+pub(super) async fn uris_in(session: &Session, context: &str) -> Result<Vec<String>, String> {
     let found = session
         .spclient()
         .get_context(context)
@@ -269,7 +269,7 @@ async fn look_up(session: Session, uri: String) -> Result<Option<Song>, String> 
 }
 
 /// A file name for a list's address.
-fn cache_name(uri: &str) -> String {
+pub(super) fn cache_name(uri: &str) -> String {
     let hash: String = Sha256::digest(uri).iter().take(16).map(|b| format!("{b:02x}")).collect();
     format!("list-{hash}.json")
 }

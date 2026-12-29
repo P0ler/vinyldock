@@ -135,6 +135,7 @@
   // looked up the first time the list is opened.
   let spotifyLiked = null; // Spotify's card for them.
   let spotifyLikes = null; // Their songs, once looked up.
+  let likedUris = new Set(); // Spotify's own addresses of what is liked there.
 
   function likedSongs() {
     const seen = new Set(library.liked.map((song) => song.id));
@@ -156,16 +157,54 @@
     const words = count === 1 ? "1 song" : `${count} songs`;
     return spotifyLiked && !spotifyLikes ? `${words} + Spotify` : words;
   };
-  const likedOnSpotify = (id) => (spotifyLikes ?? []).some((song) => song.id === id);
+  const likedOnSpotify = (id) => likedUris.has(id) || (spotifyLikes ?? []).some((song) => song.id === id);
   const isLiked = (id) => library.liked.some((song) => song.id === id) || likedOnSpotify(id);
   const isSaved = (id) => library.saved.some((card) => card.id === id);
   const playlistById = (id) => library.playlists.find((playlist) => playlist.id === id);
 
+  // Writes to Spotify's Liked Songs, and keeps vinyldock's own list in step.
+  const liking = new Set();
+  async function likeOnSpotify(song) {
+    if (liking.has(song.id)) return;
+    liking.add(song.id);
+    const liked = !isLiked(song.id);
+    try {
+      const uri = await invoke("spotify_like", { id: song.id, title: song.title ?? "", artist: song.artist ?? "", liked });
+      const other = (it) => it.id !== song.id && it.id !== uri;
+      library.liked = library.liked.filter(other);
+      if (spotifyLikes) spotifyLikes = spotifyLikes.filter(other);
+      if (liked) {
+        likedUris.add(uri).add(song.id);
+        library.liked = [{ ...song }, ...library.liked];
+      } else {
+        likedUris.delete(uri);
+        likedUris.delete(song.id);
+      }
+      cache.delete(`tracks:${spotifyLiked?.id}`);
+      changed({ id: song.id, liked });
+      say(liked ? "Added to Liked Songs" : "Removed from Liked Songs");
+      renderSidebar();
+      refresh(current().name === "liked");
+    } catch (error) {
+      console.warn("spotify_like failed:", error);
+      say(reason(error, "Spotify did not take the change."));
+    } finally {
+      liking.delete(song.id);
+    }
+  }
+
+  async function loadLikedUris() {
+    try {
+      likedUris = new Set(spotifyLiked ? list(await invoke("spotify_liked_ids")) : []);
+      changed({});
+    } catch (error) {
+      console.warn("spotify_liked_ids failed:", error);
+    }
+  }
+
   function toggleLike(song) {
     if (!song?.id) return;
-    if (likedOnSpotify(song.id) && !library.liked.some((it) => it.id === song.id)) {
-      return say("Liked on Spotify. vinyldock only reads it, so remove it there.");
-    }
+    if (spotifyLiked) return likeOnSpotify(song);
     const liked = !isLiked(song.id);
     library.liked = liked ? [{ ...song }, ...library.liked] : library.liked.filter((it) => it.id !== song.id);
     changed({ id: song.id, liked });
@@ -757,6 +796,7 @@
     spotifyLiked = cards.find(isLikes) ?? null;
     spotify = cards.filter((card) => !isLikes(card));
     addSpotifyCovers();
+    loadLikedUris();
     renderSidebar();
     if (current().name === "liked") refresh(true);
     return true;
@@ -780,6 +820,7 @@
     spotify = [];
     spotifyLiked = null;
     spotifyLikes = null;
+    likedUris = new Set();
     if (!(await loadSpotify(true))) return;
     if (!spotifySignedIn) {
       if (forget((page) => isSpotify(page.id ?? ""))) route();
