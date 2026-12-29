@@ -249,31 +249,40 @@
     });
   }
 
-  // A night road rushing up to meet the car.
+  // Traffic at night on a long exposure: soft trails of light sweeping along
+  // the bottom, under the words, head lamps one way and tail lamps the other.
   function road(ctx, w, h, time) {
-    ctx.fillStyle = "rgba(6,8,16,0.6)";
-    ctx.fillRect(0, 0, w, h);
-    const [cx, horizon] = [w * 0.36, h * 0.56];
-    ctx.strokeStyle = "#8fa4ff";
-    ctx.lineWidth = 2;
-    for (const side of [-0.55, 0.55]) {
-      ctx.beginPath();
-      ctx.moveTo(cx, horizon);
-      ctx.lineTo(cx + side * w, h);
-      ctx.stroke();
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    for (let i = 0; i < 14; i += 1) {
+      const tail = i % 2 === 1;
+      const lane = h * (0.8 + (tail ? 0.075 : 0) + noise(i) * 0.06);
+      const long = w * (0.25 + noise(i + 1) * 0.35);
+      const run = (time * (0.09 + noise(i + 2) * 0.11) + noise(i + 3)) % 1;
+      const head = (tail ? 1 - run : run) * (w + long * 2) - long;
+      const end = head + (tail ? long : -long);
+      const colour = tail ? "255,72,88" : "255,226,170";
+      const fade = ctx.createLinearGradient(end, 0, head, 0);
+      fade.addColorStop(0, `rgba(${colour},0)`);
+      fade.addColorStop(1, `rgba(${colour},1)`);
+      ctx.strokeStyle = fade;
+      // A wide faint pass for the glow, a fine one for the lamp itself.
+      for (const [wide, strength] of [[0.022, 0.1], [0.0025 + noise(i + 4) * 0.002, 0.75]]) {
+        ctx.lineWidth = h * wide;
+        ctx.globalAlpha = strength;
+        ctx.beginPath();
+        for (let step = 0; step <= 16; step += 1) {
+          const x = end + ((head - end) * step) / 16;
+          // The road bends gently, the same for every lamp on it.
+          const y = lane - Math.sin((x / w) * Math.PI) * h * 0.07;
+          if (step) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      }
     }
-    ctx.fillStyle = "#ffe9a8";
-    for (let i = 0; i < 9; i += 1) {
-      const far = ((i / 9 + time * 0.55) % 1) ** 2;
-      ctx.fillRect(cx - far * w * 0.008, horizon + far * (h - horizon), far * w * 0.016 + 1, far * h * 0.09);
-    }
-    for (let i = 0; i < 24; i += 1) {
-      const far = ((noise(i) + time * (0.25 + noise(i + 1) * 0.4)) % 1) ** 2;
-      const side = i % 2 ? 1 : -1;
-      const x = cx + side * far * w * (0.6 + noise(i + 2) * 0.3);
-      const y = horizon - far * h * (noise(i + 3) * 0.3 - 0.05);
-      glow(ctx, x, y, 3 + far * w * 0.06, 2 + far * h * 0.012, side > 0 ? "rgba(255,70,70,0.9)" : "rgba(255,240,200,0.9)");
-    }
+    ctx.restore();
   }
 
   // Warm rays from a low sun, with motes of dust.
