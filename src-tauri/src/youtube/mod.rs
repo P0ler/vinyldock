@@ -1,10 +1,12 @@
 //! YouTube Music inside vinyldock: `api` searches and streams one song's audio
 //! into memory, which the local player plays with its effects while it arrives.
-//! Nothing is saved to disk. yt-dlp is tried only if the direct way fails.
+//! Nothing is saved to disk. If the direct way fails, Spotify's web player is
+//! tried, then yt-dlp.
 
 pub mod account;
 pub mod api;
 pub mod spotify;
+pub mod web_player;
 mod ytdlp;
 
 use crate::media::{Action, Track};
@@ -32,6 +34,8 @@ struct Now {
     index: usize,
     /// Empty until the first of the song has arrived.
     path: PathBuf,
+    /// Playing in Spotify's web player, not here.
+    web: bool,
 }
 static NOW: Mutex<Option<Now>> = Mutex::new(None);
 /// Only the latest request may start playing.
@@ -64,7 +68,8 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
     clear_old_downloads(app);
     // Shown as the song at once, and the old one falls silent.
     let _ = player::player_pause(app.state::<Player>());
-    *now() = Some(Now { queue, index, path: PathBuf::new() });
+    web_player::stop(app);
+    *now() = Some(Now { queue, index, path: PathBuf::new(), web: false });
     // What the player knows it by; no such file is ever made.
     let path = PathBuf::from(format!("stream/{}-{request}.m4a", item.id));
     // Answers as soon as the song can start; the rest follows behind.
@@ -73,7 +78,7 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
     std::thread::spawn(move || {
         let mut writer = None;
         let mut failed = None;
-        let fetched = api::audio(&item.id, &mut |length, bytes| {
+        let mut sink = |length: u64, bytes: &[u8]| {
             if REQUEST.load(SeqCst) != request {
                 return false; // Something else was chosen meanwhile.
             }
@@ -85,7 +90,27 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
                 Err(error) => failed = Some(error),
             }
             failed.is_none()
-        });
+        };
+        let wanted = || REQUEST.load(SeqCst) == request;
+        let mut fetched = api::audio(&item.id, &mut sink);
+        // Nothing came: the web player, and failing that yt-dlp.
+        if fetched.is_err() && wanted() && !arriving::holds(&path) {
+            match web_player::play(&app, &item.title, &item.artist, &wanted) {
+                Ok(()) => {
+                    if wanted() {
+                        if let Some(now) = now().as_mut() {
+                            now.web = true;
+                        }
+                    } else {
+                        web_player::stop(&app);
+                    }
+                    let _ = started.send(Ok(()));
+                    return;
+                }
+                Err(error) => eprintln!("spotify web player: {error}"),
+            }
+            fetched = api::audio_by_ytdlp(&item.id, &mut sink).unwrap_or(fetched);
+        }
         if let Some(error) = failed.or(fetched.err()) {
             eprintln!("youtube: {error}");
             if writer.is_none() && REQUEST.load(SeqCst) == request {
@@ -119,6 +144,7 @@ pub fn youtube_play(app: AppHandle, queue: Vec<Song>, index: usize) -> Result<()
 #[tauri::command]
 pub fn youtube_stop(app: AppHandle) -> Result<(), String> {
     REQUEST.fetch_add(1, SeqCst);
+    web_player::stop(&app);
     if now().take().is_some() {
         player::player_clear(app.state::<Player>())?;
     }
@@ -187,14 +213,17 @@ pub fn now_playing(app: &AppHandle) -> Option<Track> {
     let (track, ended) = {
         let held = now();
         let now = held.as_ref()?;
-        let waiting = now.path.as_os_str().is_empty();
-        if !waiting && status.path.as_deref() != now.path.to_str() {
+        let web = if now.web { web_player::state() } else { None };
+        let waiting = now.path.as_os_str().is_empty() && web.is_none();
+        if !waiting && web.is_none() && status.path.as_deref() != now.path.to_str() {
             return None; // The player was given something else.
         }
         let item = now.queue.get(now.index)?;
-        let duration = status.duration.filter(|_| !waiting).unwrap_or(item.duration);
-        let playing = !waiting && status.state == "playing";
-        let position = if waiting { 0.0 } else { status.position };
+        let (duration, playing, position) = match web {
+            Some(web) => (web.duration, web.playing, web.position),
+            None if waiting => (item.duration, false, 0.0),
+            None => (status.duration.unwrap_or(item.duration), status.state == "playing", status.position),
+        };
         let ended = !playing && duration > 0.0 && position >= duration - 0.5;
         let track = Track {
             title: item.title.clone(),
@@ -224,7 +253,9 @@ pub fn cover() -> Option<String> {
 /// `None` when YouTube is not what is playing.
 pub fn control(app: &AppHandle, action: &Action) -> Option<bool> {
     now_playing(app)?;
+    let web = now().as_ref().is_some_and(|now| now.web);
     Some(match action {
+        Action::Toggle if web => web_player::toggle(app),
         Action::Toggle => player::player_toggle(app.state::<Player>()).is_ok(),
         Action::Next => skip(app, true, false),
         Action::Previous => skip(app, false, false),
@@ -233,6 +264,9 @@ pub fn control(app: &AppHandle, action: &Action) -> Option<bool> {
 
 pub fn seek(app: &AppHandle, position_ms: i64) -> Option<bool> {
     now_playing(app)?;
+    if now().as_ref().is_some_and(|now| now.web) {
+        return Some(false); // Spotify's page has no simple way to be moved along.
+    }
     let seconds = position_ms.max(0) as f64 / 1000.0;
     Some(player::player_seek(app.state::<Player>(), seconds).is_ok())
 }

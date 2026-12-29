@@ -144,6 +144,7 @@ fn main() {
             youtube::app_volume,
             youtube::youtube_play,
             youtube::youtube_stop,
+            youtube::web_player::web_player_open,
             lyrics::lyrics,
             artwork::hires_artwork,
             wave::wave_levels,

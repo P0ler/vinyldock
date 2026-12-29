@@ -563,6 +563,7 @@
     showMenu(box.right - 220, box.bottom + 4, [
       { label: signedIn ? "Sign out of Google" : "Sign in to Google", run: () => accountClicked() },
       { label: spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify (unofficial)", run: () => spotifyClicked() },
+      { label: "Set up Spotify web player (backup)", run: () => invoke("web_player_open").catch((error) => say(reason(error, "That did not work."))) },
     ]);
   }
 

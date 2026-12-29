@@ -443,14 +443,12 @@ pub fn audio(id: &str, sink: &mut Sink) -> Result<(), String> {
         forget_visitor();
         fetch_audio(id, &mut watched)
     });
-    match tried {
-        // Last of all, yt-dlp, for those who have it.
-        Err(error) if !begun.get() => match super::ytdlp::find(id) {
-            Some((url, length)) => ranged(&url, length, sink),
-            None => Err(error),
-        },
-        tried => tried,
-    }
+    tried
+}
+
+/// The last resort, for those who have yt-dlp. `None` if it finds nothing.
+pub fn audio_by_ytdlp(id: &str, sink: &mut Sink) -> Option<Result<(), String>> {
+    super::ytdlp::find(id).map(|(url, length)| ranged(&url, length, sink))
 }
 
 fn fetch_audio(id: &str, sink: &mut Sink) -> Result<(), String> {
