@@ -575,9 +575,10 @@
 
   function kinetic(ctx, w, h, time) {
     const timed = line ? words() : [];
-    // Most lines of a few words or more gather into a poster (kinetic-club.js).
+    // Now and then a line gathers into a poster (kinetic-club.js); the rest go
+    // through the one-word effects.
     const mark = line ? Math.round(line.startMs / 10) : 0;
-    if (window.VinylClub && timed.length >= 3 && (isFast(timed) || noise(mark + 5) < 0.65)) {
+    if (window.VinylClub && timed.length >= 3 && (isFast(timed) || noise(mark + 5) < 0.2)) {
       key = shown = "";
       leaving = null;
       const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
