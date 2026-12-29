@@ -42,31 +42,6 @@
     return SIGNS.find(([list]) => list.test(bare))?.[1] ?? "";
   };
 
-  // The cover, shrunk and blurred once for each song, then stretched.
-  const soft = document.createElement("canvas");
-  soft.width = soft.height = 200;
-  let softened = "";
-
-  function backdrop(ctx, w, h, time) {
-    ctx.fillStyle = "#120c22";
-    ctx.fillRect(0, 0, w, h);
-    const art = document.getElementById("art");
-    if (art && !art.hidden && art.complete && art.naturalWidth) {
-      if (art.src !== softened) {
-        softened = art.src;
-        const on = soft.getContext("2d");
-        on.filter = "blur(9px)";
-        // Drawn past the edges, so the blur has no thin rim.
-        on.drawImage(art, -24, -24, 248, 248);
-      }
-      const side = Math.max(w, h) * (1.18 + 0.05 * Math.sin(time * 0.25));
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(soft, (w - side) / 2 + Math.sin(time * 0.17) * w * 0.03, (h - side) / 2, side, side);
-    }
-    ctx.fillStyle = "rgba(8,4,20,0.5)";
-    ctx.fillRect(0, 0, w, h);
-  }
-
   // Where every word of a poster goes, worked out once so nothing shifts later.
   function compose(ctx, w, h, list, seed) {
     const texts = list.map((word) => word.text.toUpperCase());
@@ -180,8 +155,8 @@
   let shown = null; // { key, page, since }
   let left = null; // { page, at }
 
-  // `list` is the line's words with their start times; `elapsed` is into the line.
-  function draw(ctx, w, h, time, list, elapsed, seed) {
+  // Drawn over what is already there. `list` is the line's words with their start times; `elapsed` is into the line.
+  function draw(ctx, w, h, list, elapsed, seed) {
     const now = performance.now();
     const sung = reduced.matches ? list.length - 1 : Math.max(list.findLastIndex((one) => one.at <= elapsed), 0);
     const turn = Math.floor(sung / PAGE);
@@ -193,7 +168,6 @@
     }
     const { page, since } = shown;
     for (let i = 0; i <= sung - turn * PAGE; i += 1) page.born[i] ??= now;
-    backdrop(ctx, w, h, time);
     // The last poster rushes past as the new one comes.
     const gone = left ? (now - left.at) / LEAVE_MS : 1;
     if (gone < 1 && !reduced.matches) poster(ctx, w, h, left.page, now, (1 - gone) ** 2, 1 + ease(gone) * 0.45);

@@ -582,7 +582,8 @@
       key = shown = "";
       leaving = null;
       const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
-      window.VinylClub.draw(ctx, w, h, time, timed, elapsed, mark);
+      backdrop(ctx, w, h, time, 0);
+      window.VinylClub.draw(ctx, w, h, timed, elapsed, mark);
       return;
     }
     const groups = line ? phrases() : [];
