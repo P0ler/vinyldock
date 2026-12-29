@@ -1,6 +1,7 @@
 // Kinetic Stage: one huge word at a time over the cover art, in a few different
 // looks, in the manner of a "party mode" lyric video. Each song gets one of
-// several styles: its own looks, lettering and way of arriving. Load before themes.js.
+// several styles: its own looks, lettering and way of arriving, and goes through
+// the extra effects in fx/ in its own order. Load after fx/, before themes.js.
 (() => {
   const BLOCK = '"Segoe UI Black", "Arial Black", sans-serif';
   const ROUND = '"Arial Rounded MT Bold", "Segoe UI Variable Display", "Segoe UI", sans-serif';
@@ -113,6 +114,9 @@
     let next = hash % STYLES.length;
     if (next === chosen) next = (next + 1) % STYLES.length; // Never the same twice running.
     chosen = next;
+    // Each song goes through the extra effects in its own order.
+    order = extras.map((name, i) => [noise((hash % 9973) + i * 13), name]).sort((a, b) => a[0] - b[0]).map((pair) => pair[1]);
+    turn = 0;
   });
 
   // ---- Colours, taken from the cover through wave.js ----
@@ -503,6 +507,33 @@
     return [ctx.measureText(text).width / 2, size * 1.05];
   };
 
+  // The effects from fx/, run as looks. One that fails shows the plain word.
+  const extras = (window.VinylFx?.list ?? []).map(({ name, draw }) => {
+    LOOKS[name] = (ctx, { word, w, h, seed, age }) => {
+      const text = word.toUpperCase();
+      const { heavy } = STYLES[chosen];
+      const size = fit(ctx, text, heavy, 900, w * 0.6, h * 0.28);
+      const width = ctx.measureText(text).width;
+      const [hue = 22, hue2 = 190] = hues();
+      const { clamp, ease, pop, noise, letters } = window.VinylFx;
+      ctx.fillStyle = "#fff";
+      ctx.save();
+      try {
+        draw(ctx, { text, size, width, font: heavy, weight: 900, w, h, age, seed, hue, hue2, clamp, ease, pop, noise, letters });
+        ctx.restore();
+      } catch (error) {
+        ctx.restore();
+        console.warn(`text effect ${name} failed:`, error);
+        ctx.fillText(text, 0, 0);
+      }
+      return [width / 2, size * 0.9];
+    };
+    return name;
+  });
+  let order = [...extras];
+  let turn = 0;
+  let turnKey = "";
+
   // Where a word starts from, `left` falling from 1 to 0 as it arrives.
   const ENTRIES = {
     pop: (ctx, left, t) => ctx.scale(0.62 + 0.38 * pop(t), 0.62 + 0.38 * pop(t)),
@@ -522,6 +553,14 @@
   // A whole line keeps to one gentle look, or mixes the others word by word.
   function look(list, index, seed) {
     const { looks } = STYLES[chosen];
+    // Two phrases in three get the next extra effect, so none comes round soon.
+    if (order.length && (seed + index) % 3 !== 0) {
+      if (turnKey !== `${seed}|${index}`) {
+        turnKey = `${seed}|${index}`;
+        turn += 1;
+      }
+      return order[turn % order.length];
+    }
     if (looks.includes("soft") && Math.floor(noise(seed) * 3) === 0) return "soft";
     const roll = noise(seed + index * 7 + 1);
     // Splitting needs a word before and letters enough to break.
