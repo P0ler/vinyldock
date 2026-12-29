@@ -7,9 +7,10 @@
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
     ["matte", "Matte Glass"],
+    ["luna", "Luna"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["matte", "kinetic", "cinema", "constellation"]);
+  const SMOOTH = new Set(["matte", "kinetic", "cinema", "constellation", "luna"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -55,6 +56,8 @@
   const lines = (d, stroke, width, more = "") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" ${more}/>`;
   const fill = (color) => `<rect width="160" height="90" fill="${color}"/>`;
   const PREVIEWS = {
+    luna: fill("#1b1b20") + lines("M-6 70C40 40 90 96 166 58", "#ffffff1f", 16) + lines("M24 38h52M34 54h32", "#fff", 8) +
+      lines("M126 45h0", "#ffffff55", 46) + lines("M126 45h0", "#2a2a30", 36),
     cinema: fill("#0d0b12") + lines("M34 38h92", "#fff", 8) + lines("M50 54h38", "#fff", 8) + lines("M96 54h14", "#ffffff55", 8),
     stardust: fill("#241a2a") + lines("M22 20h0M48 66h0M70 14h0M120 24h0M136 62h0M100 72h0M18 52h0M144 36h0", "#fff", 2.5) +
       lines("M56 46h48", "#fff", 11) + lines("M66 26h28", "#ffffff66", 6),

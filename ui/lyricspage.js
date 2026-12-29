@@ -14,6 +14,7 @@
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic"],
     ["matte", "Matte"],
+    ["luna", "Luna"],
   ];
   const CHOICES = [["classic", "Classic"], ...THEMES];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

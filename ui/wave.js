@@ -164,6 +164,19 @@
         ctx.stroke();
       }
     },
+    // Luna: a thin pale light that breathes with the bass.
+    luna(length, depth) {
+      const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
+      ctx.strokeStyle = "#f2f0ff";
+      for (const [width, alpha] of [[5 + bass ** 2 * depth * 0.6, 0.12], [2 + bass * 5, 0.3], [1.5, 0.6]]) {
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(0, 1);
+        ctx.lineTo(length, 1);
+        ctx.stroke();
+      }
+    },
     // Matte Glass: a quiet row of beads that lengthen with the sound.
     matte(length, depth, time, colors) {
       const count = Math.max(16, Math.round(length / 26));
