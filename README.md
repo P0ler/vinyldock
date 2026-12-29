@@ -31,7 +31,7 @@ Built with Rust and Tauri.
 
 | Your computer | File in the [latest release](https://github.com/P0ler/vinyldock/releases/latest) | First run |
 |---|---|---|
-| Windows 10 or 11 | `vinyldock.exe` | Choose **More info**, then **Run anyway** |
+| Windows 10 or 11 | `vinyldock_1.0.0_x64-setup.exe` (installs, updates itself) or `vinyldock.exe` | Choose **More info**, then **Run anyway** |
 | Linux x86_64 | `.deb` or `.AppImage` | See [Linux](#linux) |
 | Mac, Apple Silicon | `.dmg` ending in `aarch64` | Blocked until allowed: see [macOS](#macos) |
 | Mac, Intel | `.dmg` ending in `x64` | Blocked until allowed: see [macOS](#macos) |
@@ -71,7 +71,7 @@ Windows is the main version. The Linux and macOS builds have fewer features and 
 | **Desktop** | Live wallpaper, video backdrop, global shortcuts, tray icon. | Built, not tried by hand |
 | **Local player** | MP3 and FLAC with a 10-band equalizer, speed, vocal reduction, spatial modes, reverb and ambient sounds. | Built, not tried by hand |
 | **Effects on other apps** | Effects through a virtual audio cable that you install yourself. | Built, never run on a real audio stream |
-| **Installer** | NSIS setup program. | Configured, never built |
+| **Installer** | NSIS setup program for Windows that updates itself from new releases. | Built |
 | **Headphone presets, translated lyrics** | | Planned, not written |
 
 ## Screenshots
@@ -109,6 +109,8 @@ These steps are for Windows; for the other builds see [Linux](#linux) and [macOS
 1. Download `vinyldock.exe` (about 16 MB) from the [latest release](https://github.com/P0ler/vinyldock/releases/latest).
 2. Run it; there is nothing to install.
 3. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
+
+Or take `vinyldock_1.0.0_x64-setup.exe` from the same page: it installs vinyldock for your user, adds it to the Start menu and keeps it up to date. A new version downloads when the app starts and installs if no music is playing. The single `vinyldock.exe` does not update itself.
 
 Google sign-in is built into the release, but works only for accounts its owner has allowed while the Google project is in testing.
 
@@ -307,7 +309,7 @@ vinyldock has a lot of code that nobody has tried by hand yet, so you can help a
 | Try the tray menu, playback buttons, lyric pill, shortcuts, share cards, wallpaper or video backdrop, and report what breaks | A Windows PC | [Hand-test report](https://github.com/P0ler/vinyldock/issues/new/choose) |
 | Run effects on other apps with a real virtual cable | Windows, headphones | `src-tauri/src/system_audio/` |
 | Try the Spotify sign-in with your own account and report wrong or missing matches | A Spotify account | `src-tauri/src/spotify/` |
-| Build the NSIS installer and check it installs and uninstalls | PowerShell | `scripts/build.ps1` |
+| Check the installer installs, updates and uninstalls cleanly | A Windows PC | `scripts/build.ps1` |
 | Romanize Chinese characters and kanji, which are left unchanged today | JavaScript | `ui/romanize.js` |
 | Add headphone presets from AutoEq (record its license) | Rust, JavaScript | `src-tauri/src/dsp/eq.rs` |
 | Add translated lyrics (discuss first: text would leave the device) | Rust, JavaScript | `src-tauri/src/lyrics.rs` |

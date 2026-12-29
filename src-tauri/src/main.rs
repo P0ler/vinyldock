@@ -8,6 +8,8 @@ mod artwork;
 #[cfg_attr(not(windows), path = "wave_player.rs")]
 mod wave;
 mod youtube;
+#[cfg(windows)]
+mod update;
 mod wordsync;
 mod lyrics;
 mod media;
@@ -101,7 +103,10 @@ fn main() {
     // Deprecated only for lacking post-quantum key exchange, which these services do not require.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         // Starting the app again brings back the window that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
@@ -110,6 +115,8 @@ fn main() {
         .setup(|app| {
             build_tray(app)?;
             shortcuts::register(app)?;
+            #[cfg(windows)]
+            update::check(app.handle());
             Ok(())
         })
         // Closing the window keeps the app in the tray; Quit is in the tray menu.

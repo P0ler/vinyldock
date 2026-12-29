@@ -36,6 +36,13 @@
       "csp": "default-src 'self'; img-src 'self' data: https://i.ytimg.com https://*.googleusercontent.com https://*.ggpht.com https://www.gstatic.com https://*.scdn.co https://*.spotifycdn.com; media-src 'self' blob:; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5OTlDODMxN0ZCNTk0MjMKUldRamxMVi9NY2lacWFJVmEvRUZzVmtWR3pDbTgybm93Q1VNdGE5SGttQmt3UmxGbkwwcmRNdUgK",
+      "endpoints": ["https://github.com/P0ler/vinyldock/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
