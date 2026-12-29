@@ -202,17 +202,25 @@
       nextText: lines[current + 1]?.text.trim() ?? "",
       startMs: line.timeMs,
       endMs: lines[current + 1]?.timeMs ?? line.timeMs + 4000,
-      positionMs: position(now),
+      positionMs: position(now) + lead(),
       playing: Boolean(track?.playing),
     };
     window.dispatchEvent(new CustomEvent("vinyldock:line", { detail }));
   }
 
+  // A theme whose words take a moment to arrive asks to be told early.
+  const lead = () => window.VinylLead?.() ?? 0;
+  let due = 0; // A tick set for the moment the next line starts.
+
   function tick() {
     const now = performance.now();
+    clearTimeout(due);
     if (track && synced) {
-      const index = lineAt(position(now));
+      const index = lineAt(position(now) + lead());
       if (index !== current) highlight(index);
+      // Waiting for the next regular tick would start the line late.
+      const wait = (lines[index + 1]?.timeMs ?? Infinity) - position(now) - lead();
+      if (track.playing && wait > 0 && wait < TICK_MS) due = setTimeout(tick, wait + 1);
     }
     sendLine(now);
     shareLine(now);

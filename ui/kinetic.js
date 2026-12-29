@@ -8,6 +8,10 @@
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, words, startMs, endMs, positionMs, playing }
   let receivedAt = 0;
+  // Its words pop and slide in, so they start this much ahead of the singing.
+  const LEAD_MS = 250;
+  let drawnAt = -Infinity;
+  window.VinylLead = () => (performance.now() - drawnAt < 300 ? LEAD_MS : 0);
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
     line = detail?.text ? detail : null;
@@ -550,6 +554,7 @@
   let shown = "";
 
   function kinetic(ctx, w, h, time) {
+    drawnAt = performance.now();
     const timed = line ? words() : [];
     // Many lines gather into a poster (kinetic-club.js); the rest go through the
     // one-word effects.
