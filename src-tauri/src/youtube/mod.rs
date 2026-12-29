@@ -1,15 +1,16 @@
-//! YouTube Music inside vinyldock: `api` searches and fetches one song's audio
-//! into a cache folder, which the local player then plays with its effects. No
-//! account or other program is used, and only the current song is kept on disk.
+//! YouTube Music inside vinyldock: `api` searches and streams one song's audio
+//! into memory, which the local player plays with its effects while it arrives.
+//! Nothing is saved to disk. yt-dlp is tried only if the direct way fails.
 
 pub mod account;
 pub mod api;
 pub mod spotify;
+mod ytdlp;
 
 use crate::media::{Action, Track};
-use crate::player::{commands as player, Player};
+use crate::player::{arriving, commands as player, Player};
 use api::Song;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
@@ -29,13 +30,12 @@ const REPEAT_ONE: u8 = 2;
 struct Now {
     queue: Vec<Song>,
     index: usize,
+    /// Empty until the first of the song has arrived.
     path: PathBuf,
 }
 static NOW: Mutex<Option<Now>> = Mutex::new(None);
 /// Only the latest request may start playing.
 static REQUEST: AtomicU64 = AtomicU64::new(0);
-/// One fetch at a time, so that none clears away another's half-written file.
-static FETCHING: Mutex<()> = Mutex::new(());
 static SHUFFLE: AtomicBool = AtomicBool::new(false);
 static REPEAT: AtomicU8 = AtomicU8::new(0);
 
@@ -43,10 +43,11 @@ fn now() -> MutexGuard<'static, Option<Now>> {
     NOW.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("youtube");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    Ok(folder)
+/// Earlier versions saved each song here; whatever was left is cleared.
+fn clear_old_downloads(app: &AppHandle) {
+    if let Ok(cache) = app.path().app_cache_dir() {
+        let _ = std::fs::remove_dir_all(cache.join("youtube"));
+    }
 }
 
 fn is_video_id(id: &str) -> bool {
@@ -55,29 +56,59 @@ fn is_video_id(id: &str) -> bool {
 
 /// Fetches the song at `index` and plays it.
 fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
-    let item = queue.get(index).ok_or("no such song")?;
+    let item = queue.get(index).ok_or("no such song")?.clone();
     if !is_video_id(&item.id) {
         return Err("not a YouTube video".into());
     }
     let request = REQUEST.fetch_add(1, SeqCst) + 1;
-    let folder = folder(app)?;
-    let _turn = FETCHING.lock().unwrap_or_else(|e| e.into_inner());
-    if REQUEST.load(SeqCst) != request {
-        return Ok(());
+    clear_old_downloads(app);
+    // Shown as the song at once, and the old one falls silent.
+    let _ = player::player_pause(app.state::<Player>());
+    *now() = Some(Now { queue, index, path: PathBuf::new() });
+    // What the player knows it by; no such file is ever made.
+    let path = PathBuf::from(format!("stream/{}-{request}.m4a", item.id));
+    // Answers as soon as the song can start; the rest follows behind.
+    let (started, start) = std::sync::mpsc::channel();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut writer = None;
+        let mut failed = None;
+        let fetched = api::audio(&item.id, &mut |length, bytes| {
+            if REQUEST.load(SeqCst) != request {
+                return false; // Something else was chosen meanwhile.
+            }
+            match take(&app, &path, &mut writer, length, bytes) {
+                Ok(true) => {
+                    let _ = started.send(Ok(()));
+                }
+                Ok(false) => {}
+                Err(error) => failed = Some(error),
+            }
+            failed.is_none()
+        });
+        if let Some(error) = failed.or(fetched.err()) {
+            eprintln!("youtube: {error}");
+            if writer.is_none() && REQUEST.load(SeqCst) == request {
+                *now() = None;
+            }
+            let _ = started.send(Err(error));
+        }
+    });
+    start.recv().unwrap_or(Ok(())) // Nothing is sent for a song passed over.
+}
+
+/// Writes down a part of the song. The first starts it playing, and answers true.
+fn take(app: &AppHandle, path: &Path, writer: &mut Option<arriving::Writer>, length: u64, bytes: &[u8]) -> Result<bool, String> {
+    if let Some(writer) = writer {
+        writer.push(bytes);
+        return Ok(false);
     }
-    // Keep only what is playing. The file in use refuses to go, which is fine.
-    for old in std::fs::read_dir(&folder).map_err(|e| e.to_string())?.flatten() {
-        let _ = std::fs::remove_file(old.path());
-    }
-    let bytes = api::audio(&item.id)?;
-    let path = folder.join(format!("{}.m4a", item.id));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    if REQUEST.load(SeqCst) != request {
-        return Ok(()); // Something else was chosen meanwhile.
-    }
+    writer.insert(arriving::Writer::new(path, length)).push(bytes);
     player::player_load(app.state::<Player>(), vec![path.to_string_lossy().into_owned()], None)?;
-    *now() = Some(Now { queue, index, path });
-    Ok(())
+    if let Some(now) = now().as_mut() {
+        now.path = path.to_path_buf();
+    }
+    Ok(true)
 }
 
 #[tauri::command(async)]
@@ -156,20 +187,22 @@ pub fn now_playing(app: &AppHandle) -> Option<Track> {
     let (track, ended) = {
         let held = now();
         let now = held.as_ref()?;
-        if status.path.as_deref() != now.path.to_str() {
+        let waiting = now.path.as_os_str().is_empty();
+        if !waiting && status.path.as_deref() != now.path.to_str() {
             return None; // The player was given something else.
         }
         let item = now.queue.get(now.index)?;
-        let duration = status.duration.unwrap_or(item.duration);
-        let playing = status.state == "playing";
-        let ended = !playing && duration > 0.0 && status.position >= duration - 0.5;
+        let duration = status.duration.filter(|_| !waiting).unwrap_or(item.duration);
+        let playing = !waiting && status.state == "playing";
+        let position = if waiting { 0.0 } else { status.position };
+        let ended = !playing && duration > 0.0 && position >= duration - 0.5;
         let track = Track {
             title: item.title.clone(),
             artist: item.artist.clone(),
             album: item.album.clone(),
             app: APP_NAME.into(),
             playing,
-            position_ms: (status.position * 1000.0) as i64,
+            position_ms: (position * 1000.0) as i64,
             duration_ms: (duration * 1000.0) as i64,
         };
         (track, ended)

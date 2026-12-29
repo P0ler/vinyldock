@@ -29,7 +29,7 @@ fn audio_files(paths: Vec<String>) -> Result<Vec<PathBuf>, String> {
                 .is_some_and(|e| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)));
             if !known {
                 Err(format!("not an MP3 or FLAC file: {p}"))
-            } else if !path.is_file() {
+            } else if !path.is_file() && !super::arriving::holds(&path) {
                 Err(format!("file not found: {p}"))
             } else {
                 Ok(path)

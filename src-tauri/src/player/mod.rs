@@ -6,6 +6,7 @@
 //! (`render`) resamples it for the device and playback speed and runs the
 //! effects. The callback never allocates and never waits for a lock.
 
+pub mod arriving;
 pub mod commands;
 mod decode;
 mod engine;

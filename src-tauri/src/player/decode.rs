@@ -6,7 +6,7 @@ use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
@@ -29,8 +29,12 @@ pub struct Decoder {
 impl Decoder {
     pub fn open(path: &Path) -> Result<Self, String> {
         let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-        let file = File::open(path).map_err(|e| fail(&e))?;
-        let stream = MediaSourceStream::new(Box::new(file), Default::default());
+        // A song still downloading is read as far as it has come.
+        let source: Box<dyn MediaSource> = match super::arriving::open(path) {
+            Some(growing) => Box::new(growing),
+            None => Box::new(File::open(path).map_err(|e| fail(&e))?),
+        };
+        let stream = MediaSourceStream::new(source, Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);

@@ -59,7 +59,7 @@ Windows is the main version. The Linux and macOS builds have fewer features and 
 
 | Feature | What it does | State |
 |---|---|---|
-| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. No account or developer key needed to listen. | Built |
+| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. Songs stream into memory and are not saved; if the direct way fails, an installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) is tried. No account or developer key needed to listen. | Built |
 | **Library** | Liked Songs and your own playlists, kept on your PC. Spotify likes show in the same Liked Songs list. | Built |
 | **Google sign-in** | Lists the music in your YouTube playlists (read-only), from the account button at the top right. Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |

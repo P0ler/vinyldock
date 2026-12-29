@@ -17,6 +17,10 @@ const ALBUMS: &str = "EgWKAQIYAWoKEAkQBRAKEAMQBA==";
 const ARTISTS: &str = "EgWKAQIgAWoKEAkQBRAKEAMQBA==";
 const PLAYLISTS: &str = "EgeKAQQoAEABagwQDhAKEAMQBRAJEAQ=";
 const PART: u64 = 512 * 1024;
+/// Parts asked for at the same time.
+const AT_ONCE: usize = 4;
+/// Takes a song's audio as it arrives, with its whole length. False ends it.
+pub type Sink<'a> = dyn FnMut(u64, &[u8]) -> bool + 'a;
 const LARGEST: u64 = 60 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -424,15 +428,32 @@ fn timed(answer: &Value) -> Vec<(i64, String)> {
 }
 
 /// The whole of a song's audio, as AAC in an MP4 file.
-pub fn audio(id: &str) -> Result<Vec<u8>, String> {
-    // Once more, as a new visitor, if the first try is refused.
-    fetch_audio(id).or_else(|_| {
+pub fn audio(id: &str, sink: &mut Sink) -> Result<(), String> {
+    // Once more, as a new visitor, if the first try is refused before any of
+    // the song has arrived.
+    let begun = std::cell::Cell::new(false);
+    let mut watched = |length: u64, bytes: &[u8]| {
+        begun.set(true);
+        sink(length, bytes)
+    };
+    let tried = fetch_audio(id, &mut watched).or_else(|error| {
+        if begun.get() {
+            return Err(error);
+        }
         forget_visitor();
-        fetch_audio(id)
-    })
+        fetch_audio(id, &mut watched)
+    });
+    match tried {
+        // Last of all, yt-dlp, for those who have it.
+        Err(error) if !begun.get() => match super::ytdlp::find(id) {
+            Some((url, length)) => ranged(&url, length, sink),
+            None => Err(error),
+        },
+        tried => tried,
+    }
 }
 
-fn fetch_audio(id: &str) -> Result<Vec<u8>, String> {
+fn fetch_audio(id: &str, sink: &mut Sink) -> Result<(), String> {
     if visitor().is_empty() {
         let _ = web("search", json!({ "query": "a", "params": SONGS }));
     }
@@ -453,23 +474,43 @@ fn fetch_audio(id: &str) -> Result<Vec<u8>, String> {
         .ok_or_else(|| status["reason"].as_str().unwrap_or("that song cannot be played").to_string())?;
     let url = best["url"].as_str().unwrap_or_default();
     let length: u64 = best["contentLength"].as_str().and_then(|n| n.parse().ok()).unwrap_or(0);
+    ranged(url, length, sink)
+}
+
+/// Streams the song at `url`, `length` bytes of it, into `sink`.
+fn ranged(url: &str, length: u64, sink: &mut Sink) -> Result<(), String> {
     if !(1..=LARGEST).contains(&length) {
         return Err("that song is too long to play".into());
     }
-    // Asked for in one piece the link is refused or crawls.
-    let failed = |e: ureq::Error| format!("the audio did not arrive: {e}");
+    // Asked for in one piece the link is refused or crawls, so it comes in
+    // parts: the first alone, to start playing, then several at once.
     let agent = agent();
-    let mut bytes = Vec::with_capacity(length as usize);
-    while (bytes.len() as u64) < length {
-        let from = bytes.len() as u64;
-        let range = format!("bytes={from}-{}", (from + PART).min(length) - 1);
-        let part = agent.get(url).header("Range", range).call().map_err(failed)?.body_mut().read_to_vec().map_err(failed)?;
-        if part.is_empty() {
+    let part = |from: u64| -> Result<Vec<u8>, String> {
+        let to = (from + PART).min(length);
+        let failed = |e: ureq::Error| format!("the audio did not arrive: {e}");
+        let range = format!("bytes={from}-{}", to - 1);
+        let bytes = agent.get(url).header("Range", range).call().map_err(failed)?.body_mut().read_to_vec().map_err(failed)?;
+        if bytes.len() as u64 != to - from {
             return Err("the audio stopped short".into());
         }
-        bytes.extend(part);
+        Ok(bytes)
+    };
+    if !sink(length, &part(0)?) {
+        return Ok(());
     }
-    Ok(bytes)
+    let starts: Vec<u64> = (PART..length).step_by(PART as usize).collect();
+    for batch in starts.chunks(AT_ONCE) {
+        let parts = std::thread::scope(|scope| {
+            let running: Vec<_> = batch.iter().map(|&from| scope.spawn(move || part(from))).collect();
+            running.into_iter().map(|thread| thread.join().map_err(|_| "the download failed".to_string())?).collect::<Result<Vec<_>, String>>()
+        })?;
+        for one in parts {
+            if !sink(length, &one) {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
