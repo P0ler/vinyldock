@@ -11,23 +11,34 @@
   let receivedAt = 0;
   let figure = null; // { key, words, points, born: ms per shown word }
   let leaving = null; // { figure, since }
-  let wordAt = -1e9; // When the newest word was sung; everything jumps to it.
   const view = { x: 0, y: 0, at: 0 }; // Where the figure has glided to, in screen shares.
+  const aim = { x: 0, y: 0 };
+  // Each word gives a push that swells in and dies away, never jumping.
+  const beat = { drive: 0, swell: 0, at: 0 };
+  const kicked = () => (reduced.matches ? 0 : Math.min(beat.swell * 1.6, 1));
 
-  // 1 as a word is sung, dying away over about half a second.
-  const kicked = () => (reduced.matches ? 0 : Math.exp(-(performance.now() - wordAt) / 260));
+  function pulse() {
+    const now = performance.now();
+    const passed = Math.min(now - beat.at, 100);
+    beat.at = now;
+    beat.drive *= Math.exp(-passed / 300);
+    beat.swell += (beat.drive - beat.swell) * (1 - Math.exp(-passed / 110));
+  }
 
   // The figure leans towards the word being sung, so it is always on the move.
+  // It is eased twice over, so that it also starts off gently.
   function glide(time) {
     const now = performance.now();
-    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 420);
+    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 230);
     view.at = now;
     if (reduced.matches) return;
     const spot = figure?.points[figure.born.length - 1];
     const x = (spot ? (0.5 - spot.x) * 0.2 : 0) + Math.sin(time * 0.37) * 0.014;
     const y = (spot ? (0.5 - spot.y) * 0.13 : 0) + Math.sin(time * 0.53) * 0.012;
-    view.x += (x - view.x) * step;
-    view.y += (y - view.y) * step;
+    aim.x += (x - aim.x) * step;
+    aim.y += (y - aim.y) * step;
+    view.x += (aim.x - view.x) * step;
+    view.y += (aim.y - view.y) * step;
   }
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
@@ -132,7 +143,7 @@
     }
     // Words that have been sung stay; seeking back removes the later ones.
     figure.born.length = Math.min(figure.born.length, index + 1);
-    if (figure.born.length <= index) wordAt = now;
+    if (figure.born.length <= index) beat.drive = 1;
     while (figure.born.length <= index) {
       figure.born.push(reduced.matches ? 0 : now - (figure.born.length < index ? APPEAR_MS : 0));
     }
@@ -177,7 +188,7 @@
     const still = reduced.matches;
     const enter = still ? 0 : (1 - ease((now - shape.born[0]) / 600)) * w * 0.07;
     const exit = still ? 0 : (1 - alpha) * -w * 0.09;
-    const swell = 1 + 0.025 * kicked();
+    const swell = 1 + 0.015 * kicked();
     const float = (i, speed) => (still ? 0 : Math.sin((now / 1000) * speed + i * 2.3) * h * 0.007);
     const points = shape.points.map((p, i) => ({
       x: w / 2 + (p.x - 0.5) * w * swell + view.x * w + enter + exit + float(i, 1.1),
@@ -212,9 +223,7 @@
       else sparkle(ctx, x, y, 4);
       // Older words dim and soften; their size does not change.
       ctx.globalAlpha = alpha * shown * (current ? 1 : Math.max(0.7 - (age - 1) * 0.2, 0.18));
-      if (age > 1) ctx.filter = `blur(${Math.min((age - 1) * 0.8, 2.4)}px)`;
-      // The sung word pops as it arrives.
-      ctx.font = `600 ${size * (current ? 1 + 0.22 * kicked() : 1)}px ${FONT}`;
+      ctx.font = `600 ${size}px ${FONT}`;
       ctx.shadowColor = current ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.75)";
       ctx.shadowBlur = current ? 16 : 8;
       const width = ctx.measureText(shape.words[i]).width;
@@ -222,59 +231,101 @@
       ctx.textAlign = "left";
       // Above the star in the upper half of the figure, below it in the lower.
       const rise = shape.points[i].y < 0.5 ? -size * 0.55 : size * 1.05;
-      ctx.fillText(shape.words[i], left, y + rise + (1 - shown) * 10, w - 32);
+      const wide = Math.min(width, w - 32);
+      // The sung word pops as it arrives.
+      const pop = current && !reduced.matches ? 1 + 0.2 * Math.sin(Math.PI * clamp((now - shape.born[i]) / 420)) : 1;
+      ctx.translate(left + wide / 2, y + rise + (1 - shown) * 10);
+      ctx.scale(pop, pop);
+      let from = -wide / 2;
+      if (age > 1) {
+        // Out of focus: only the word's shadow is drawn, the word itself being
+        // moved off the screen. A blur filter costs far more.
+        const away = 8000;
+        ctx.shadowColor = "#fff";
+        ctx.shadowBlur = Math.min((age - 1) * 5, 14);
+        ctx.shadowOffsetX = away;
+        from -= away / ctx.getTransform().a;
+      }
+      ctx.fillText(shape.words[i], from, 0, w - 32);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
   }
 
-  // The cover flows like water: it is drawn aside, then put back in thin strips,
-  // each pushed a little by slow crossing waves; first rows, then columns.
-  const still = document.createElement("canvas");
-  const swayed = document.createElement("canvas");
-  const STRIP = 4;
+  // The cover flows like water, worked out on the graphics card: calm between
+  // words, a slosh and a split of colours on each one.
+  const water = document.createElement("canvas");
+  const VERTEX = `attribute vec2 corner; varying vec2 p;
+    void main() { p = vec2(corner.x + 1.0, 1.0 - corner.y) / 2.0; gl_Position = vec4(corner, 0.0, 1.0); }`;
+  const FRAGMENT = `precision highp float; varying vec2 p;
+    uniform sampler2D art; uniform vec4 place; uniform float time, kick, tall;
+    void main() {
+      float amp = 0.0016 + 0.0065 * kick;
+      float push = kick * 1.5;
+      vec2 q = p;
+      q.x += amp * (sin(p.y / 0.055 + time * 1.15 - push) + 0.6 * sin(p.y / 0.023 - time * 0.7 - push));
+      q.y += amp * tall * (sin(p.x / 0.045 + time * 0.95 - push) + 0.6 * sin(p.x / 0.019 - time * 1.4 - push));
+      vec2 uv = (q - place.xy) / place.zw;
+      vec2 split = vec2(0.0035 * kick, 0.0);
+      vec3 colour = vec3(texture2D(art, uv + split).r, texture2D(art, uv).g, texture2D(art, uv - split).b);
+      gl_FragColor = vec4(colour * (1.0 + 0.16 * kick), 1.0);
+    }`;
+  let gl = null;
+  let uniform = null;
+  let shownArt = "";
 
-  function flow(ctx, w, h, time, paint) {
-    if (reduced.matches) return paint(ctx);
+  function prepare() {
+    gl = water.getContext("webgl", { antialias: false, alpha: false });
+    if (!gl) return false;
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(program, "corner");
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    uniform = Object.fromEntries(["place", "time", "kick", "tall"].map((name) => [name, gl.getUniformLocation(program, name)]));
+    return true;
+  }
+
+  // Draws the cover, placed at x, y, width and height, rippling. False if the
+  // graphics card cannot do it, and the caller draws it still.
+  function flow(ctx, w, h, time, art, x, y, width, height) {
+    if (reduced.matches || (!gl && !prepare()) || gl.isContextLost()) return false;
     const k = Math.min(ctx.getTransform().a, 1.5);
     const [wide, high] = [Math.round(w * k), Math.round(h * k)];
-    for (const canvas of [still, swayed]) {
-      if (canvas.width !== wide || canvas.height !== high) [canvas.width, canvas.height] = [wide, high];
+    if (water.width !== wide || water.height !== high) [water.width, water.height] = [wide, high];
+    if (art.src !== shownArt) {
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, art);
+      } catch {
+        return false; // A picture from elsewhere that may not be read.
+      }
+      shownArt = art.src;
     }
-    const from = still.getContext("2d");
-    from.setTransform(k, 0, 0, k, 0, 0);
-    paint(from);
-    const kick = kicked();
-    const amp = wide * (0.0016 + 0.011 * kick);
-    const wave = (at, speed, length) => Math.sin(at / length + time * speed - kick * 2.5);
-    const mid = swayed.getContext("2d");
-    // Underneath, so that no edge shows where a strip has moved off.
-    mid.drawImage(still, 0, 0);
-    for (let y = 0; y < high; y += STRIP) {
-      const u = y / high;
-      const dx = amp * (wave(u, 1.15, 0.055) + 0.6 * wave(u, -0.7, 0.023));
-      mid.drawImage(still, 0, y, wide, STRIP, dx, y, wide, STRIP);
-    }
-    ctx.drawImage(swayed, 0, 0, w, h);
-    for (let x = 0; x < wide; x += STRIP) {
-      const u = x / wide;
-      const dy = amp * (wave(u, 0.95, 0.045) + 0.6 * wave(u, -1.4, 0.019));
-      // A hair wider than a strip, so no seam shows between them.
-      ctx.drawImage(swayed, x, 0, STRIP, high, x / k, dy / k, STRIP / k + 0.5, h);
-    }
-    if (kick > 0.04) {
-      // A flash of the picture, thrown outward.
-      const out = 0.03 * (1.3 - kick);
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.13 * kick;
-      ctx.drawImage(swayed, -w * out, -h * out, w * (1 + out * 2), h * (1 + out * 2));
-      ctx.restore();
-    }
+    gl.viewport(0, 0, wide, high);
+    gl.uniform4f(uniform.place, x / w, y / h, width / w, height / h);
+    gl.uniform1f(uniform.time, time);
+    gl.uniform1f(uniform.kick, kicked());
+    gl.uniform1f(uniform.tall, w / h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    ctx.drawImage(water, 0, 0, w, h);
+    return true;
   }
 
   function picture(ctx, art, w, h, time) {
-    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.035 * kicked();
+    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.018 * kicked();
     const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
     const width = art.naturalWidth * scale;
     const height = art.naturalHeight * scale;
@@ -283,7 +334,8 @@
     const x = (w - width) / 2 - view.x * w * 0.12;
     // Album covers fill even a full screen; the flow hides some softness.
     if (scale <= 4.2) {
-      ctx.drawImage(art, x, (h - height) / 2 - view.y * h * 0.12, width, height);
+      const y = (h - height) / 2 - view.y * h * 0.12;
+      if (!flow(ctx, w, h, time, art, x, y, width, height)) ctx.drawImage(art, x, y, width, height);
     } else {
       // Too small to fill the screen sharply (videos, unknown songs): a dim
       // backdrop with the picture itself at a size it can hold.
@@ -303,7 +355,7 @@
     ctx.fillRect(0, 0, w, h);
     const art = document.getElementById("art");
     if (art && !art.hidden && art.complete && art.naturalWidth) {
-      flow(ctx, w, h, time, (to) => picture(to, art, w, h, time));
+      picture(ctx, art, w, h, time);
     }
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
     shade.addColorStop(0, "rgba(6,8,18,0.08)");
@@ -332,6 +384,7 @@
 
   function draw(ctx, w, h, time) {
     update();
+    pulse();
     glide(time);
     backdrop(ctx, w, h, time);
     if (leaving) {
