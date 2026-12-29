@@ -29,7 +29,7 @@ use tauri::{
 fn show_window(app: &AppHandle) {
     // Showing the window would break the wallpaper attachment, so leave it first.
     let _ = wallpaper::set_wallpaper(app.clone(), false);
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -121,6 +121,9 @@ fn main() {
         })
         // Closing the window keeps the app in the tray; Quit is in the tray menu.
         .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Resized(_)) && window.label() == "main" {
+                youtube::web_player::fit(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -152,6 +155,7 @@ fn main() {
             youtube::youtube_play,
             youtube::youtube_stop,
             youtube::web_player::web_player_open,
+            youtube::web_player::web_player_close,
             lyrics::lyrics,
             artwork::hires_artwork,
             wave::wave_levels,

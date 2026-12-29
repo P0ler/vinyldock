@@ -1,7 +1,7 @@
 //! YouTube Music inside vinyldock: `api` searches and streams one song's audio
 //! into memory, which the local player plays with its effects while it arrives.
-//! Nothing is saved to disk. If the direct way fails, Spotify's web player is
-//! tried, then yt-dlp.
+//! Nothing is saved to disk. Spotify's web player is tried first if set up,
+//! then this, and yt-dlp last.
 
 pub mod account;
 pub mod api;
@@ -92,23 +92,27 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
             failed.is_none()
         };
         let wanted = || REQUEST.load(SeqCst) == request;
-        let mut fetched = api::audio(&item.id, &mut sink);
-        // Nothing came: the web player, and failing that yt-dlp.
-        if fetched.is_err() && wanted() && !arriving::holds(&path) {
-            match web_player::play(&app, &item.title, &item.artist, &wanted) {
-                Ok(()) => {
-                    if wanted() {
-                        if let Some(now) = now().as_mut() {
-                            now.web = true;
-                        }
-                    } else {
-                        web_player::stop(&app);
+        // Spotify's web player first, if it has been set up.
+        match web_player::play(&app, &item.title, &item.artist, &wanted) {
+            Ok(()) => {
+                if wanted() {
+                    if let Some(now) = now().as_mut() {
+                        now.web = true;
                     }
-                    let _ = started.send(Ok(()));
-                    return;
+                } else {
+                    web_player::stop(&app);
                 }
-                Err(error) => eprintln!("spotify web player: {error}"),
+                let _ = started.send(Ok(()));
+                return;
             }
+            Err(error) => eprintln!("spotify web player: {error}"),
+        }
+        if !wanted() {
+            return;
+        }
+        // Then YouTube Music, and if nothing comes from it, yt-dlp.
+        let mut fetched = api::audio(&item.id, &mut sink);
+        if fetched.is_err() && wanted() && !arriving::holds(&path) {
             fetched = api::audio_by_ytdlp(&item.id, &mut sink).unwrap_or(fetched);
         }
         if let Some(error) = failed.or(fetched.err()) {
@@ -164,7 +168,8 @@ pub fn youtube_mode(shuffle: bool, repeat: String) {
 }
 
 #[tauri::command]
-pub fn app_volume(player: tauri::State<'_, Player>, volume: f32) {
+pub fn app_volume(app: AppHandle, player: tauri::State<'_, Player>, volume: f32) {
+    web_player::volume(&app, volume);
     player::player_set_volume(player, volume);
 }
 
@@ -264,10 +269,10 @@ pub fn control(app: &AppHandle, action: &Action) -> Option<bool> {
 
 pub fn seek(app: &AppHandle, position_ms: i64) -> Option<bool> {
     now_playing(app)?;
-    if now().as_ref().is_some_and(|now| now.web) {
-        return Some(false); // Spotify's page has no simple way to be moved along.
-    }
     let seconds = position_ms.max(0) as f64 / 1000.0;
+    if now().as_ref().is_some_and(|now| now.web) {
+        return Some(web_player::seek(app, seconds));
+    }
     Some(player::player_seek(app.state::<Player>(), seconds).is_ok())
 }
 

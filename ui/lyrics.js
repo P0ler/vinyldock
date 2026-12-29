@@ -133,6 +133,8 @@
     }
   }
 
+  window.__TAURI__?.event.listen("web-player-playing", () => track && load());
+
   // How far into a word-timed line the singing is: the word being sung and the
   // share of the line's letters. Null when only the line is timed.
   window.VinylSung = (line, elapsed) => {

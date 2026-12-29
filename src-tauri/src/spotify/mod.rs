@@ -80,6 +80,20 @@ async fn connect(credentials: Credentials) -> Result<Session, String> {
 }
 
 /// The open connection, or a new one from the saved sign-in.
+/// Spotify's own lyrics for a track id: `(start in ms, words)` for each line,
+/// without times when Spotify has none. `None` if it cannot say.
+pub async fn lyrics(app: &AppHandle, id: &str) -> Option<Vec<(Option<i64>, String)>> {
+    let session = session(app).await.ok()?;
+    let id = librespot_core::SpotifyId::from_base62(id).ok()?;
+    let found = librespot_metadata::Lyrics::get(&session, &id).await.ok()?.lyrics;
+    let timed = found.sync_type == librespot_metadata::lyrics::SyncType::LineSynced;
+    let lines = found.lines.into_iter().map(|line| {
+        let words = if line.words == "\u{266a}" { String::new() } else { line.words };
+        (line.start_time_ms.parse().ok().filter(|_| timed), words)
+    });
+    Some(lines.collect())
+}
+
 async fn session(app: &AppHandle) -> Result<Session, String> {
     let mut held = SESSION.lock().await;
     if let Some(session) = held.as_ref().filter(|s| !s.is_invalid()) {
@@ -189,7 +203,7 @@ pub fn spotify_sign_in(app: AppHandle) -> Result<(), String> {
             Ok(false) => return,
             Err(error) => app.emit(FAILED, error),
         };
-        if let Some(window) = app.get_webview_window("main") {
+        if let Some(window) = app.get_window("main") {
             let _ = window.set_focus();
         }
     });

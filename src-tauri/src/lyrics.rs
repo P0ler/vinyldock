@@ -302,6 +302,7 @@ fn with_timings(found: Option<Lyrics>, timed: Vec<(i64, String)>) -> Lyrics {
 /// Lyrics for a track, or `None` when neither source has any.
 #[tauri::command(async)]
 pub fn lyrics(
+    app: tauri::AppHandle,
     title: String,
     artist: String,
     album: String,
@@ -317,6 +318,16 @@ pub fn lyrics(
         return Ok(None);
     }
     let cache = || CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    // Spotify's own, for a song its web player is playing.
+    if let Some(id) = crate::youtube::web_player::track_id(&title) {
+        let asked = std::thread::spawn(move || tauri::async_runtime::block_on(crate::spotify::lyrics(&app, &id)));
+        if let Some(lines) = asked.join().ok().flatten().filter(|lines| !lines.is_empty()) {
+            return Ok(Some(Lyrics {
+                synced: lines.iter().all(|(at, _)| at.is_some()),
+                lines: lines.into_iter().map(|(time_ms, text)| Line { time_ms, text, words: Vec::new() }).collect(),
+            }));
+        }
+    }
     if let Some(hit) = cache().get(&key) {
         return Ok(hit.clone());
     }

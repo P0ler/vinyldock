@@ -59,7 +59,7 @@ Windows is the main version. The Linux and macOS builds have fewer features and 
 
 | Feature | What it does | State |
 |---|---|---|
-| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. Songs stream into memory and are not saved; if the direct way fails, Spotify's web player is tried (set it up from the account menu; its sound skips the effects and volume), then an installed [yt-dlp](https://github.com/yt-dlp/yt-dlp). No account or developer key needed to listen. | Built |
+| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. Once you sign in to Spotify inside the app (account menu), songs play through Spotify's web player behind vinyldock's own screens, with Spotify's lyrics if your library sign-in is done; that sound skips the effects. Otherwise, or when Spotify cannot, they stream from YouTube Music into memory and are not saved, and an installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) is the last resort. No account or developer key needed to listen. | Built |
 | **Library** | Liked Songs and your own playlists, kept on your PC. Spotify likes show in the same Liked Songs list. | Built |
 | **Google sign-in** | Lists the music in your YouTube playlists (read-only), from the account button at the top right. Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |
@@ -188,7 +188,7 @@ CARGO_TARGET_DIR="$HOME/.cargo-target/vinyldock" cargo run --release
 
 ## Spotify playlists
 
-Spotify is not the source of your library's music, unless the backup web player you set up has to step in. vinyldock reads names, then looks each song up on YouTube Music, so a song can come out as another version or not be found.
+Once you set up the web player, songs play from Spotify first. vinyldock reads names, then looks each song up on YouTube Music, so a song can come out as another version or not be found.
 
 ### Sign in
 
@@ -324,7 +324,7 @@ To contribute, open a pull request against `main`, with one topic per change, an
 No account is needed to search and play. Signing in only adds your playlists.
 
 **Does it play audio from Spotify?**
-No. Only names are read from Spotify; audio in the player comes from YouTube Music or your own files, except when the backup web player you set up has to step in.
+No. Only names are read from Spotify; audio in the player comes from YouTube Music or your own files, except when you have set up Spotify's web player, which then plays first.
 
 **Why does Windows warn me about the file?**
 It is not code-signed.

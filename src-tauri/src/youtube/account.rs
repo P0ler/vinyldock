@@ -271,7 +271,7 @@ pub fn account_sign_in(app: AppHandle) -> Result<&'static str, String> {
             Ok(()) => app.emit(CHANGED, true),
             Err(error) => app.emit(FAILED, error),
         };
-        if let Some(window) = app.get_webview_window("main") {
+        if let Some(window) = app.get_window("main") {
             let _ = window.set_focus();
         }
     });

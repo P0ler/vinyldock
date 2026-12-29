@@ -269,6 +269,34 @@
     if (duration) toastTimer = setTimeout(() => (toast.textContent = ""), duration);
   }
 
+  // Spotify's page covers the app below this bar while it is open (web_player.rs).
+  async function openWebPlayer() {
+    try {
+      await invoke("web_player_open");
+    } catch (error) {
+      return say(reason(error, "That did not work."));
+    }
+    document.querySelector(".web-player-bar")?.remove();
+    const bar = document.createElement("div");
+    bar.className = "web-player-bar";
+    const label = document.createElement("span");
+    label.textContent = "Sign in to Spotify. This page closes by itself, and Spotify then plays behind vinyldock.";
+    const done = document.createElement("button");
+    done.type = "button";
+    done.textContent = "Back";
+    done.addEventListener("click", () => {
+      bar.remove();
+      invoke("web_player_close");
+    });
+    bar.append(label, done);
+    document.body.append(bar);
+    const stop = await window.__TAURI__.event.listen("web-player-signed-in", () => {
+      stop();
+      bar.remove();
+      say("Spotify is signed in. It plays behind this app when needed.");
+    });
+  }
+
   // ---- History ----
 
   const history = [{ name: "home" }];
@@ -563,7 +591,7 @@
     showMenu(box.right - 220, box.bottom + 4, [
       { label: signedIn ? "Sign out of Google" : "Sign in to Google", run: () => accountClicked() },
       { label: spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify (unofficial)", run: () => spotifyClicked() },
-      { label: "Set up Spotify web player (backup)", run: () => invoke("web_player_open").catch((error) => say(reason(error, "That did not work."))) },
+      { label: "Sign in to the Spotify player", run: () => openWebPlayer() },
     ]);
   }
 
