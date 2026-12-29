@@ -4,8 +4,8 @@
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const PER_FIGURE = 7;
-  const APPEAR_MS = 260;
-  const FADE_MS = 420;
+  const APPEAR_MS = 480;
+  const FADE_MS = 800;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let line = null; // { text, startMs, endMs, positionMs, playing }
   let receivedAt = 0;
@@ -15,26 +15,26 @@
   const aim = { x: 0, y: 0 };
   // Each word gives a push that swells in and dies away, never jumping.
   const beat = { drive: 0, swell: 0, at: 0 };
-  const kicked = () => (reduced.matches ? 0 : Math.min(beat.swell * 1.6, 1));
+  const kicked = () => (reduced.matches ? 0 : Math.min(beat.swell, 1));
 
   function pulse() {
     const now = performance.now();
     const passed = Math.min(now - beat.at, 100);
     beat.at = now;
-    beat.drive *= Math.exp(-passed / 300);
-    beat.swell += (beat.drive - beat.swell) * (1 - Math.exp(-passed / 110));
+    beat.drive *= Math.exp(-passed / 520);
+    beat.swell += (beat.drive - beat.swell) * (1 - Math.exp(-passed / 260));
   }
 
-  // The figure leans towards the word being sung, so it is always on the move.
-  // It is eased twice over, so that it also starts off gently.
+  // The figure leans a little towards the word being sung. It is eased twice
+  // over and slowly, so that it drifts rather than moves.
   function glide(time) {
     const now = performance.now();
-    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 230);
+    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 650);
     view.at = now;
     if (reduced.matches) return;
     const spot = figure?.points[figure.born.length - 1];
-    const x = (spot ? (0.5 - spot.x) * 0.2 : 0) + Math.sin(time * 0.37) * 0.014;
-    const y = (spot ? (0.5 - spot.y) * 0.13 : 0) + Math.sin(time * 0.53) * 0.012;
+    const x = (spot ? (0.5 - spot.x) * 0.07 : 0) + Math.sin(time * 0.21) * 0.008;
+    const y = (spot ? (0.5 - spot.y) * 0.045 : 0) + Math.sin(time * 0.29) * 0.007;
     aim.x += (x - aim.x) * step;
     aim.y += (y - aim.y) * step;
     view.x += (aim.x - view.x) * step;
@@ -177,79 +177,106 @@
     ctx.fill();
   }
 
+  const BIG = 1.28; // The sung word, against the plain size.
+
+  // A word drawn once, large, then only scaled and moved. Text drawn afresh in a
+  // slightly new place each frame snaps to whole pixels and trembles.
+  function sprite(word, size, k, soft) {
+    const canvas = document.createElement("canvas");
+    const on = canvas.getContext("2d");
+    const font = `600 ${size * BIG}px ${FONT}`;
+    on.font = font;
+    const width = on.measureText(word).width;
+    const pad = size * 0.8;
+    const [wide, high] = [width + pad * 2, size * BIG * 1.5 + pad * 2];
+    [canvas.width, canvas.height] = [Math.ceil(wide * k), Math.ceil(high * k)];
+    on.scale(k, k);
+    on.font = font;
+    on.fillStyle = "#fff";
+    const base = pad + size * BIG * 1.05;
+    on.shadowColor = soft ? "#fff" : "rgba(0,0,0,0.7)";
+    on.shadowBlur = (soft ? size * 0.16 : size * 0.3) * k;
+    if (soft) {
+      // Only the shadow is kept: the word itself is put off the canvas.
+      on.shadowOffsetX = 4000;
+      on.fillText(word, pad - 4000 / k, base);
+    } else {
+      on.fillText(word, pad, base);
+    }
+    return { canvas, width, wide, high, base };
+  }
+
+  // Draws a sprite with its middle at x and its baseline at y.
+  function stamp(ctx, art, x, y, scale, alpha) {
+    if (alpha <= 0.004) return;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(art.canvas, x - (art.wide * scale) / 2, y - art.base * scale, art.wide * scale, art.high * scale);
+  }
+
   function drawFigure(ctx, w, h, shape, alpha) {
     const top = h * 0.23;
     const height = Math.max(h * 0.8 - top - 40, 120);
     const count = shape.born.length;
     if (count === 0) return;
     const now = performance.now();
-    // A new figure slides in; an old one keeps going as it fades. Each star
-    // also floats a little by itself.
+    // A new figure eases in from a little to one side; an old one eases away.
     const still = reduced.matches;
-    const enter = still ? 0 : (1 - ease((now - shape.born[0]) / 600)) * w * 0.07;
-    const exit = still ? 0 : (1 - alpha) * -w * 0.09;
-    const swell = 1 + 0.015 * kicked();
-    const float = (i, speed) => (still ? 0 : Math.sin((now / 1000) * speed + i * 2.3) * h * 0.007);
-    const points = shape.points.map((p, i) => ({
-      x: w / 2 + (p.x - 0.5) * w * swell + view.x * w + enter + exit + float(i, 1.1),
-      y: top + height / 2 + (p.y - 0.5) * height * swell + view.y * h + float(i + 3, 0.9),
+    const enter = still ? 0 : (1 - ease((now - shape.born[0]) / 1100)) * w * 0.028;
+    const exit = still ? 0 : (1 - alpha) * -w * 0.025;
+    const points = shape.points.map((p) => ({
+      x: p.x * w + view.x * w + enter + exit,
+      y: top + p.y * height + view.y * h,
       bend: p.bend,
     }));
-    const size = Math.max(22, Math.min(w * 0.032, h * 0.056, 64));
+    const size = Math.max(22, Math.min(w * 0.03, h * 0.052, 60));
+    const k = Math.min(ctx.getTransform().a, 2);
+    const key = `${size.toFixed(1)}:${k}`;
+    if (shape.sized !== key) [shape.sized, shape.art] = [key, []];
+    const shown = shape.born.map((born) => ease((now - born) / APPEAR_MS));
+    // How far back each word is, growing smoothly as later ones arrive.
+    const ages = shown.map((_, i) => shown.slice(i + 1).reduce((sum, one) => sum + one, 0));
+
+    ctx.save();
     ctx.strokeStyle = "#eef1ff";
     ctx.lineWidth = 1.3;
     for (let i = 1; i < count; i += 1) {
-      ctx.globalAlpha = alpha * Math.max(0.75 - (count - 1 - i) * 0.08, 0.28);
+      ctx.globalAlpha = alpha * Math.max(0.72 - ages[i] * 0.09, 0.26);
       connect(ctx, points[i - 1], points[i], 1);
     }
     // The line runs ahead, arriving as the next word is sung.
-    if (count < points.length && !reduced.matches) {
-      const sung = shape.times[count - 1].length;
-      ctx.globalAlpha = alpha * 0.75;
-      connect(ctx, points[count - 1], points[count], clamp((now - shape.born[count - 1]) / sung));
+    if (count < points.length && !still) {
+      const run = clamp((now - shape.born[count - 1]) / shape.times[count - 1].length);
+      ctx.globalAlpha = alpha * 0.72;
+      connect(ctx, points[count - 1], points[count], run * run * (3 - 2 * run));
     }
     for (let i = 0; i < count; i += 1) {
-      const age = count - 1 - i;
-      const shown = ease((now - shape.born[i]) / APPEAR_MS);
-      if (shown <= 0) continue;
+      const fresh = shown[i];
+      if (fresh <= 0) continue;
+      const age = ages[i];
+      const near = clamp(age); // 0 while sung, 1 once the next word has come.
       const { x, y } = points[i];
-      const current = age === 0;
-      ctx.save();
-      ctx.globalAlpha = alpha * shown * Math.max(1 - age * 0.2, 0.35);
-      ctx.shadowColor = "#cfe0ff";
-      ctx.shadowBlur = current ? 22 : 6;
+      const art = (shape.art[i] ??= { sharp: sprite(shape.words[i], size, k, false), soft: sprite(shape.words[i], size, k, true) });
+      const scale = (1 - near) * (0.86 + 0.14 * fresh) + near * (0.78 / BIG);
+      const strength = alpha * fresh * (age < 1 ? 1 - age * 0.3 : Math.max(0.7 - (age - 1) * 0.2, 0.24));
+
       ctx.fillStyle = "#fff";
-      if (current) sparkle(ctx, x, y, 8 + 10 * (1 - shown) + Math.sin(now / 130) * 1.5);
-      else sparkle(ctx, x, y, 4);
-      // Older words dim and soften; their size does not change.
-      ctx.globalAlpha = alpha * shown * (current ? 1 : Math.max(0.7 - (age - 1) * 0.2, 0.18));
-      ctx.font = `600 ${size}px ${FONT}`;
-      ctx.shadowColor = current ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.75)";
-      ctx.shadowBlur = current ? 16 : 8;
-      const width = ctx.measureText(shape.words[i]).width;
-      const left = Math.min(Math.max(x - width / 2, 16), Math.max(w - width - 16, 16));
-      ctx.textAlign = "left";
+      ctx.shadowColor = "#cfe0ff";
+      ctx.shadowBlur = 6 + 14 * (1 - near);
+      ctx.globalAlpha = strength;
+      sparkle(ctx, x, y, 4 + 6 * (1 - near) * fresh);
+      ctx.shadowBlur = 0;
+
+      // Held clear of the sides by its largest width, so it does not shift as it shrinks.
+      const half = art.sharp.width / 2;
+      const middle = Math.min(Math.max(x, half + 16), Math.max(w - half - 16, half + 16));
       // Above the star in the upper half of the figure, below it in the lower.
-      const rise = shape.points[i].y < 0.5 ? -size * 0.55 : size * 1.05;
-      const wide = Math.min(width, w - 32);
-      // The sung word pops as it arrives.
-      const pop = current && !reduced.matches ? 1 + 0.2 * Math.sin(Math.PI * clamp((now - shape.born[i]) / 420)) : 1;
-      ctx.translate(left + wide / 2, y + rise + (1 - shown) * 10);
-      ctx.scale(pop, pop);
-      let from = -wide / 2;
-      if (age > 1) {
-        // Out of focus: only the word's shadow is drawn, the word itself being
-        // moved off the screen. A blur filter costs far more.
-        const away = 8000;
-        ctx.shadowColor = "#fff";
-        ctx.shadowBlur = Math.min((age - 1) * 5, 14);
-        ctx.shadowOffsetX = away;
-        from -= away / ctx.getTransform().a;
-      }
-      ctx.fillText(shape.words[i], from, 0, w - 32);
-      ctx.restore();
+      const rise = shape.points[i].y < 0.5 ? -size * 0.6 : size * 1.2;
+      const blurred = clamp(age - 1);
+      const down = y + rise + (1 - fresh) * size * 0.18;
+      stamp(ctx, art.sharp, middle, down, scale, strength * (1 - blurred));
+      stamp(ctx, art.soft, middle, down, scale, strength * blurred);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   // The cover flows like water, worked out on the graphics card: calm between
@@ -260,15 +287,15 @@
   const FRAGMENT = `precision highp float; varying vec2 p;
     uniform sampler2D art; uniform vec4 place; uniform float time, kick, tall;
     void main() {
-      float amp = 0.0016 + 0.0065 * kick;
-      float push = kick * 1.5;
+      float amp = 0.0011 + 0.0014 * kick;
+      float push = kick * 0.4;
       vec2 q = p;
       q.x += amp * (sin(p.y / 0.055 + time * 1.15 - push) + 0.6 * sin(p.y / 0.023 - time * 0.7 - push));
       q.y += amp * tall * (sin(p.x / 0.045 + time * 0.95 - push) + 0.6 * sin(p.x / 0.019 - time * 1.4 - push));
       vec2 uv = (q - place.xy) / place.zw;
-      vec2 split = vec2(0.0035 * kick, 0.0);
+      vec2 split = vec2(0.0009 * kick, 0.0);
       vec3 colour = vec3(texture2D(art, uv + split).r, texture2D(art, uv).g, texture2D(art, uv - split).b);
-      gl_FragColor = vec4(colour * (1.0 + 0.16 * kick), 1.0);
+      gl_FragColor = vec4(colour * (1.0 + 0.05 * kick), 1.0);
     }`;
   let gl = null;
   let uniform = null;
@@ -316,7 +343,7 @@
     }
     gl.viewport(0, 0, wide, high);
     gl.uniform4f(uniform.place, x / w, y / h, width / w, height / h);
-    gl.uniform1f(uniform.time, time);
+    gl.uniform1f(uniform.time, time * 0.6);
     gl.uniform1f(uniform.kick, kicked());
     gl.uniform1f(uniform.tall, w / h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -325,7 +352,7 @@
   }
 
   function picture(ctx, art, w, h, time) {
-    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.018 * kicked();
+    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.004 * kicked();
     const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
     const width = art.naturalWidth * scale;
     const height = art.naturalHeight * scale;
