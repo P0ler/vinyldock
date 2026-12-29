@@ -13,7 +13,6 @@
     ["stardust", "Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic"],
-    ["matte", "Matte"],
     ["luna", "Luna"],
     ["rainy", "Rainy Night"],
   ];

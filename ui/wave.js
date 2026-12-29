@@ -152,24 +152,6 @@
     luna() {},
     // Rainy Night: nothing round the pane, the rain is enough.
     rainy() {},
-    // Matte Glass: a quiet row of beads that lengthen with the sound.
-    matte(length, depth, time, colors) {
-      const count = Math.max(16, Math.round(length / 26));
-      ctx.strokeStyle = across(length, colors);
-      ctx.lineCap = "round";
-      for (let i = 0; i < count; i += 1) {
-        const u = (i + 0.5) / count;
-        const level = at(u) ** 2;
-        const half = 1 + level * 8;
-        ctx.globalAlpha = 0.45 + Math.min(level, 0.55);
-        ctx.lineWidth = 4 + level * 5;
-        ctx.beginPath();
-        const y = 6 + level * depth * 0.35;
-        ctx.moveTo(u * length - half, y);
-        ctx.lineTo(u * length + half, y);
-        ctx.stroke();
-      }
-    },
   };
 
   function draw(now) {

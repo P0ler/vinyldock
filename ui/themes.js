@@ -6,12 +6,11 @@
     ["stardust", "Kinetic Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
-    ["matte", "Matte Glass"],
     ["luna", "Luna"],
     ["rainy", "Rainy Night"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["matte", "kinetic", "cinema", "constellation", "luna", "rainy"]);
+  const SMOOTH = new Set(["kinetic", "cinema", "constellation", "luna", "rainy"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -68,8 +67,6 @@
       lines("M26 62h0M58 34h0M96 56h0M134 26h0", "#fff", 5) + lines("M42 22h20M102 70h22", "#fff", 6),
     kinetic: fill("#5a2c14") + lines("M42 50h70", "#f26a1b", 22, 'transform="translate(-4 4)"') + lines("M42 50h70", "#f6f4f1", 22) +
       lines("M60 24h30", "#8a3f1c", 11),
-    matte: fill("#31343f") + lines("M30 8l-5 16M118 14l-5 16M142 48l-5 16M54 62l-5 16M88 2l-3 10", "#ffffff33", 1.5) +
-      lines("M40 46h80", "#ffffffcc", 8) + lines("M58 61h44", "#ffffff44", 5) + lines("M22 40h0M134 30h0M78 74h0M106 22h0", "#ffffff88", 4),
   };
 
   function card([id, label]) {
