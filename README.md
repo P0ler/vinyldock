@@ -130,7 +130,7 @@ With Premium, songs play from Spotify first. Otherwise vinyldock reads names and
 
 Press the account button (the person icon, top right), choose **Sign in to Spotify** and finish in your browser. Your playlists are listed and your Spotify likes join **Liked Songs**, after your own; a list is matched when you first open it, which can take minutes for a long one, and the matches are kept on your PC.
 
-This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It only reads your library, so a song liked on Spotify has to be removed there.
+This is unofficial. It signs in as Spotify's desktop client, as other third-party players do, using internal interfaces that can change without notice and that Spotify's terms may not allow. It reads your library, and the only thing it changes is Liked Songs, when you press a heart.
 
 ### Copy a public playlist by link
 
