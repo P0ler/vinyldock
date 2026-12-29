@@ -11,6 +11,24 @@
   let receivedAt = 0;
   let figure = null; // { key, words, points, born: ms per shown word }
   let leaving = null; // { figure, since }
+  let wordAt = -1e9; // When the newest word was sung; everything jumps to it.
+  const view = { x: 0, y: 0, at: 0 }; // Where the figure has glided to, in screen shares.
+
+  // 1 as a word is sung, dying away over about half a second.
+  const kicked = () => (reduced.matches ? 0 : Math.exp(-(performance.now() - wordAt) / 260));
+
+  // The figure leans towards the word being sung, so it is always on the move.
+  function glide(time) {
+    const now = performance.now();
+    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 420);
+    view.at = now;
+    if (reduced.matches) return;
+    const spot = figure?.points[figure.born.length - 1];
+    const x = (spot ? (0.5 - spot.x) * 0.2 : 0) + Math.sin(time * 0.37) * 0.014;
+    const y = (spot ? (0.5 - spot.y) * 0.13 : 0) + Math.sin(time * 0.53) * 0.012;
+    view.x += (x - view.x) * step;
+    view.y += (y - view.y) * step;
+  }
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
     line = detail?.text ? detail : null;
@@ -114,6 +132,7 @@
     }
     // Words that have been sung stay; seeking back removes the later ones.
     figure.born.length = Math.min(figure.born.length, index + 1);
+    if (figure.born.length <= index) wordAt = now;
     while (figure.born.length <= index) {
       figure.born.push(reduced.matches ? 0 : now - (figure.born.length < index ? APPEAR_MS : 0));
     }
@@ -150,10 +169,21 @@
   function drawFigure(ctx, w, h, shape, alpha) {
     const top = h * 0.23;
     const height = Math.max(h * 0.8 - top - 40, 120);
-    const points = shape.points.map((p) => ({ x: p.x * w, y: top + p.y * height, bend: p.bend }));
     const count = shape.born.length;
     if (count === 0) return;
     const now = performance.now();
+    // A new figure slides in; an old one keeps going as it fades. Each star
+    // also floats a little by itself.
+    const still = reduced.matches;
+    const enter = still ? 0 : (1 - ease((now - shape.born[0]) / 600)) * w * 0.07;
+    const exit = still ? 0 : (1 - alpha) * -w * 0.09;
+    const swell = 1 + 0.025 * kicked();
+    const float = (i, speed) => (still ? 0 : Math.sin((now / 1000) * speed + i * 2.3) * h * 0.007);
+    const points = shape.points.map((p, i) => ({
+      x: w / 2 + (p.x - 0.5) * w * swell + view.x * w + enter + exit + float(i, 1.1),
+      y: top + height / 2 + (p.y - 0.5) * height * swell + view.y * h + float(i + 3, 0.9),
+      bend: p.bend,
+    }));
     const size = Math.max(22, Math.min(w * 0.032, h * 0.056, 64));
     ctx.strokeStyle = "#eef1ff";
     ctx.lineWidth = 1.3;
@@ -183,7 +213,8 @@
       // Older words dim and soften; their size does not change.
       ctx.globalAlpha = alpha * shown * (current ? 1 : Math.max(0.7 - (age - 1) * 0.2, 0.18));
       if (age > 1) ctx.filter = `blur(${Math.min((age - 1) * 0.8, 2.4)}px)`;
-      ctx.font = `600 ${size}px ${FONT}`;
+      // The sung word pops as it arrives.
+      ctx.font = `600 ${size * (current ? 1 + 0.22 * kicked() : 1)}px ${FONT}`;
       ctx.shadowColor = current ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.75)";
       ctx.shadowBlur = current ? 16 : 8;
       const width = ctx.measureText(shape.words[i]).width;
@@ -213,8 +244,9 @@
     const from = still.getContext("2d");
     from.setTransform(k, 0, 0, k, 0, 0);
     paint(from);
-    const amp = wide * 0.0065;
-    const wave = (at, speed, length) => Math.sin(at / length + time * speed);
+    const kick = kicked();
+    const amp = wide * (0.0016 + 0.011 * kick);
+    const wave = (at, speed, length) => Math.sin(at / length + time * speed - kick * 2.5);
     const mid = swayed.getContext("2d");
     // Underneath, so that no edge shows where a strip has moved off.
     mid.drawImage(still, 0, 0);
@@ -230,18 +262,28 @@
       // A hair wider than a strip, so no seam shows between them.
       ctx.drawImage(swayed, x, 0, STRIP, high, x / k, dy / k, STRIP / k + 0.5, h);
     }
+    if (kick > 0.04) {
+      // A flash of the picture, thrown outward.
+      const out = 0.03 * (1.3 - kick);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.13 * kick;
+      ctx.drawImage(swayed, -w * out, -h * out, w * (1 + out * 2), h * (1 + out * 2));
+      ctx.restore();
+    }
   }
 
   function picture(ctx, art, w, h, time) {
-    const zoom = 1.07 + 0.025 * Math.sin(time * 0.11);
+    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.035 * kicked();
     const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
     const width = art.naturalWidth * scale;
     const height = art.naturalHeight * scale;
     ctx.imageSmoothingQuality = "high";
-    const x = (w - width) / 2 + Math.sin(time * 0.07) * w * 0.008;
+    // Shifts against the figure, which gives the two some depth.
+    const x = (w - width) / 2 - view.x * w * 0.12;
     // Album covers fill even a full screen; the flow hides some softness.
     if (scale <= 4.2) {
-      ctx.drawImage(art, x, (h - height) / 2, width, height);
+      ctx.drawImage(art, x, (h - height) / 2 - view.y * h * 0.12, width, height);
     } else {
       // Too small to fill the screen sharply (videos, unknown songs): a dim
       // backdrop with the picture itself at a size it can hold.
@@ -264,8 +306,8 @@
       flow(ctx, w, h, time, (to) => picture(to, art, w, h, time));
     }
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
-    shade.addColorStop(0, "rgba(6,8,18,0.16)");
-    shade.addColorStop(1, "rgba(4,5,12,0.52)");
+    shade.addColorStop(0, "rgba(6,8,18,0.08)");
+    shade.addColorStop(1, "rgba(4,5,12,0.44)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
     rim(ctx, w, h, time);
@@ -290,6 +332,7 @@
 
   function draw(ctx, w, h, time) {
     update();
+    glide(time);
     backdrop(ctx, w, h, time);
     if (leaving) {
       const gone = (performance.now() - leaving.since) / FADE_MS;
