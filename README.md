@@ -11,7 +11,7 @@ Built with Rust and Tauri.
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust-b7410e)
 ![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB)
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![GPL-3.0 license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](#contributors-wanted)
 
 [Download](https://github.com/P0ler/vinyldock/releases/latest) ·
@@ -52,7 +52,7 @@ Built with Rust and Tauri.
 
 | Feature | What it does | State |
 |---|---|---|
-| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. Once you sign in to Spotify inside the app (account menu), songs play through Spotify's web player behind vinyldock's own screens, with Spotify's lyrics if your library sign-in is done; that sound skips the effects. Otherwise, or when Spotify cannot, they stream from YouTube Music into memory and are not saved, and an installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) is the last resort. No account or developer key needed to listen. | Built |
+| **Player** | Home, search, albums, artists, queue, shuffle and repeat, from YouTube Music. Once you sign in to Spotify from the account menu (in an Edge window that closes by itself), songs play through Spotify's web player, out of sight behind vinyldock's own screens, with Spotify's lyrics if your library sign-in is done; that sound skips the effects. Otherwise, or when Spotify cannot, they stream from YouTube Music into memory and are not saved, and an installed [yt-dlp](https://github.com/yt-dlp/yt-dlp) is the last resort. No account or developer key needed to listen. | Built |
 | **Library** | Liked Songs and your own playlists, kept on your PC. Spotify likes show in the same Liked Songs list. | Built |
 | **Google sign-in** | Lists the music in your YouTube playlists (read-only), from the account button at the top right. Needs a [one-time setup](#google-sign-in-setup). | Built; sign-in and playlist list tried with a real account |
 | **Playlists by link** | Add a public YouTube playlist, or copy a public Spotify one. | Built |
@@ -292,4 +292,6 @@ To report a security problem, open an issue that asks for a private contact, wit
 
 ## License
 
-[MIT](LICENSE). By contributing, you agree that your contribution is released under the same license.
+[GPL-3.0-or-later](LICENSE). Copyright (c) 2026 Ashutosh Patra. By contributing, you agree that your contribution is released under the same license. Versions released before this change stay under MIT.
+
+The Spotify player's page bridge (`src-tauri/src/youtube/bridge.js`) is copied from [ryotunes](https://github.com/ryoku-dev/ryotunes), and the way it is driven follows theirs. Their bridge follows [Myspoti](https://github.com/kota-zo/myspoti) as carried by [Valen](https://github.com/dodo986/valen). All are GPL-3.0.

@@ -1,7 +1,7 @@
 //! System-wide keyboard shortcuts, and the fullscreen command behind the F key.
 
 use crate::media::{self, Action};
-use tauri::{AppHandle, Emitter, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 #[derive(Clone, Copy)]
@@ -71,7 +71,7 @@ fn run(app: &AppHandle, command: Command) {
 
 /// Hides the window only when it is in front; otherwise brings it forward.
 fn show_hide(app: &AppHandle) {
-    let Some(window) = app.get_window("main") else {
+    let Some(window) = app.get_webview_window("main") else {
         return;
     };
     let in_front = window.is_visible().unwrap_or(false)
@@ -107,7 +107,7 @@ fn tell_page(app: &AppHandle, name: &str) {
 /// never enters fullscreen, which is what Escape wants. Returns whether the
 /// window was fullscreen before.
 #[tauri::command]
-pub fn toggle_fullscreen(window: Window, exit_only: bool) -> Result<bool, String> {
+pub fn toggle_fullscreen(window: WebviewWindow, exit_only: bool) -> Result<bool, String> {
     let full = window.is_fullscreen().map_err(|e| e.to_string())?;
     if exit_only && !full {
         return Ok(false);

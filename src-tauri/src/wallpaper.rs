@@ -71,7 +71,7 @@ pub fn is_active() -> bool {
 #[tauri::command]
 pub fn set_wallpaper(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let window = app
-        .get_window("main")
+        .get_webview_window("main")
         .ok_or("main window is missing")?;
     // Tauri may use another version of the `windows` crate, so take the raw handle.
     let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);

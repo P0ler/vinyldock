@@ -269,32 +269,18 @@
     if (duration) toastTimer = setTimeout(() => (toast.textContent = ""), duration);
   }
 
-  // Spotify's page covers the app below this bar while it is open (web_player.rs).
+  // Spotify is signed in to in an Edge window of its own (web_player.rs).
   async function openWebPlayer() {
     try {
+      const stop = await window.__TAURI__.event.listen("web-player-signed-in", () => {
+        stop();
+        say("Spotify is signed in. It now plays behind this app.");
+      });
       await invoke("web_player_open");
+      say("Sign in to Spotify in the window that opened. It closes by itself.", 8000);
     } catch (error) {
-      return say(reason(error, "That did not work."));
+      say(reason(error, "That did not work."));
     }
-    document.querySelector(".web-player-bar")?.remove();
-    const bar = document.createElement("div");
-    bar.className = "web-player-bar";
-    const label = document.createElement("span");
-    label.textContent = "Sign in to Spotify. This page closes by itself, and Spotify then plays behind vinyldock.";
-    const done = document.createElement("button");
-    done.type = "button";
-    done.textContent = "Back";
-    done.addEventListener("click", () => {
-      bar.remove();
-      invoke("web_player_close");
-    });
-    bar.append(label, done);
-    document.body.append(bar);
-    const stop = await window.__TAURI__.event.listen("web-player-signed-in", () => {
-      stop();
-      bar.remove();
-      say("Spotify is signed in. It plays behind this app when needed.");
-    });
   }
 
   // ---- History ----

@@ -6,6 +6,7 @@
 pub mod account;
 pub mod api;
 pub mod spotify;
+mod browser;
 pub mod web_player;
 mod ytdlp;
 
@@ -68,7 +69,7 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
     clear_old_downloads(app);
     // Shown as the song at once, and the old one falls silent.
     let _ = player::player_pause(app.state::<Player>());
-    web_player::stop(app);
+    web_player::stop();
     *now() = Some(Now { queue, index, path: PathBuf::new(), web: false });
     // What the player knows it by; no such file is ever made.
     let path = PathBuf::from(format!("stream/{}-{request}.m4a", item.id));
@@ -100,7 +101,7 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
                         now.web = true;
                     }
                 } else {
-                    web_player::stop(&app);
+                    web_player::stop();
                 }
                 let _ = started.send(Ok(()));
                 return;
@@ -148,7 +149,7 @@ pub fn youtube_play(app: AppHandle, queue: Vec<Song>, index: usize) -> Result<()
 #[tauri::command]
 pub fn youtube_stop(app: AppHandle) -> Result<(), String> {
     REQUEST.fetch_add(1, SeqCst);
-    web_player::stop(&app);
+    web_player::stop();
     if now().take().is_some() {
         player::player_clear(app.state::<Player>())?;
     }
@@ -168,8 +169,8 @@ pub fn youtube_mode(shuffle: bool, repeat: String) {
 }
 
 #[tauri::command]
-pub fn app_volume(app: AppHandle, player: tauri::State<'_, Player>, volume: f32) {
-    web_player::volume(&app, volume);
+pub fn app_volume(player: tauri::State<'_, Player>, volume: f32) {
+    web_player::volume(volume);
     player::player_set_volume(player, volume);
 }
 
@@ -260,7 +261,7 @@ pub fn control(app: &AppHandle, action: &Action) -> Option<bool> {
     now_playing(app)?;
     let web = now().as_ref().is_some_and(|now| now.web);
     Some(match action {
-        Action::Toggle if web => web_player::toggle(app),
+        Action::Toggle if web => web_player::toggle(),
         Action::Toggle => player::player_toggle(app.state::<Player>()).is_ok(),
         Action::Next => skip(app, true, false),
         Action::Previous => skip(app, false, false),
@@ -271,7 +272,7 @@ pub fn seek(app: &AppHandle, position_ms: i64) -> Option<bool> {
     now_playing(app)?;
     let seconds = position_ms.max(0) as f64 / 1000.0;
     if now().as_ref().is_some_and(|now| now.web) {
-        return Some(web_player::seek(app, seconds));
+        return Some(web_player::seek(seconds));
     }
     Some(player::player_seek(app.state::<Player>(), seconds).is_ok())
 }

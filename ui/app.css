@@ -302,8 +302,3 @@ body.sd-idle #app :is(.va-account, .va-gear):not(:focus-visible) { opacity: 0; p
 #app .va-welcome-go:hover { background: #e6e6e6; }
 #app .va-welcome-skip { color: #b3b3b3; }
 #app .va-welcome-skip:hover { color: #fff; }
-
-/* The bar above Spotify's page (web player backup). */
-.web-player-bar { position: fixed; inset: 0 0 auto; height: 80px; box-sizing: border-box; padding-top: 32px !important; z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; background: #121212; color: #fff; }
-.web-player-bar button { width: auto; height: 32px; flex: none; padding: 0 20px; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 700; cursor: pointer; }
-body:has(.web-player-bar) #tb-buttons { z-index: 1001; opacity: 1 !important; pointer-events: auto !important; }

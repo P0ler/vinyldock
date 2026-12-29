@@ -203,7 +203,7 @@ pub fn spotify_sign_in(app: AppHandle) -> Result<(), String> {
             Ok(false) => return,
             Err(error) => app.emit(FAILED, error),
         };
-        if let Some(window) = app.get_window("main") {
+        if let Some(window) = app.get_webview_window("main") {
             let _ = window.set_focus();
         }
     });
