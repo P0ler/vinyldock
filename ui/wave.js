@@ -15,7 +15,10 @@
   let frame = 0;
   let rest = 0; // The timer that listens while nothing is heard.
 
-  const wanted = () => !document.hidden && !reduced.matches;
+  // Themes with a bare edge, and the library's pages, have no wave to draw.
+  const BARE = new Set(["kinetic", "luna", "rainy"]);
+  const wanted = () =>
+    !document.hidden && !reduced.matches && !BARE.has(document.body.dataset.theme) && !window.VinylCovered?.();
 
   async function ask() {
     if (asking) return;
@@ -144,27 +147,8 @@
         ctx.fill();
       }
     },
-    // Kinetic Stage: a soft rainbow-pastel glow, like a lit screen edge.
-    kinetic(length, depth, time, colors, seed) {
-      const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
-      const along = ctx.createLinearGradient(0, 0, length, 0);
-      const hues = [205, 265, 320, 350, 190];
-      for (let i = 0; i <= 4; i += 1) {
-        const hue = hues[(i + seed + Math.floor(time * 0.6)) % 5];
-        along.addColorStop(i / 4, `hsl(${hue} 100% 74%)`);
-      }
-      const thick = 5 + bass ** 2 * depth * 0.45;
-      ctx.strokeStyle = along;
-      for (const [width, alpha] of [[thick * 3.2, 0.09], [thick * 1.9, 0.2], [thick, 0.45], [3, 0.95]]) {
-        ctx.globalAlpha = alpha;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(0, 1);
-        ctx.lineTo(length, 1);
-        ctx.stroke();
-      }
-    },
-    // Luna: the screen is left clean, as the theme's own halo is its light.
+    // Kinetic Stage, Luna and Rainy Night keep the screen's edge clean.
+    kinetic() {},
     luna() {},
     // Rainy Night: nothing round the pane, the rain is enough.
     rainy() {},
@@ -241,7 +225,7 @@
     clearTimeout(rest);
     if (!frame) frame = requestAnimationFrame(draw);
   }
-  new MutationObserver(wake).observe(document.body, { attributeFilter: ["data-theme"] });
+  new MutationObserver(wake).observe(document.body, { attributeFilter: ["data-theme", "data-page"] });
   document.addEventListener("visibilitychange", wake);
   reduced.addEventListener("change", wake);
   window.addEventListener("resize", wake);

@@ -147,8 +147,17 @@
     scenes[look.theme]?.(ctx, w, h, time, playing);
   }
 
+  // The library's pages (app.js) are solid and lie over the theme, so drawing
+  // it then only slows their clicks.
+  const covered = () => {
+    const app = document.getElementById("app");
+    return Boolean(app) && !app.hidden;
+  };
+  window.VinylCovered = covered;
+  new MutationObserver(() => redraw()).observe(document.body, { attributeFilter: ["data-page"] });
+
   function animating() {
-    if (document.hidden || reduced.matches) return false;
+    if (document.hidden || reduced.matches || covered()) return false;
     return Boolean(scenes[look.theme]);
   }
 

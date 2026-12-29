@@ -264,7 +264,7 @@
   }
 
   function schedule() {
-    const wanted = active && !lost && !document.hidden;
+    const wanted = active && !lost && !document.hidden && !window.VinylCovered?.();
     if (wanted && !frameId) {
       last = 0;
       frameId = requestAnimationFrame(tick);
@@ -325,6 +325,7 @@
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => (pointerTarget.x = pointerTarget.y = 0));
   document.addEventListener("visibilitychange", schedule);
+  new MutationObserver(schedule).observe(document.body, { attributeFilter: ["data-page"] });
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["data-theme"] });
 
   window.Stardust = { add };
