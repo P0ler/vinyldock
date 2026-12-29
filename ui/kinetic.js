@@ -93,12 +93,15 @@
   const POSTER = 'Impact, "Segoe UI Black", sans-serif';
   const SERIF = 'Georgia, "Times New Roman", serif';
   const STYLES = [
-    { looks: ["soft", "block", "card", "split"], heavy: BLOCK, gentle: ROUND, enter: "pop" },
-    { looks: ["outline", "echo", "soft"], heavy: NARROW, gentle: ROUND, enter: "zoom" },
-    { looks: ["marker", "block", "echo"], heavy: POSTER, gentle: POSTER, enter: "slide" },
-    { looks: ["soft", "echo", "outline"], heavy: SERIF, gentle: SERIF, enter: "rise", italic: true },
-    { looks: ["card", "split", "marker"], heavy: BLOCK, gentle: ROUND, enter: "drop" },
-    { looks: ["outline", "block", "soft"], heavy: POSTER, gentle: NARROW, enter: "swing" },
+    { looks: ["soft", "block", "card", "split", "stamp"], heavy: BLOCK, gentle: ROUND, enter: "pop" },
+    { looks: ["outline", "echo", "soft", "neon"], heavy: NARROW, gentle: ROUND, enter: "zoom" },
+    { looks: ["marker", "block", "echo", "stripes"], heavy: POSTER, gentle: POSTER, enter: "slide" },
+    { looks: ["soft", "echo", "outline", "wave", "gradient"], heavy: SERIF, gentle: SERIF, enter: "rise", italic: true },
+    { looks: ["card", "split", "marker", "tower"], heavy: BLOCK, gentle: ROUND, enter: "drop" },
+    { looks: ["outline", "block", "soft", "ticker"], heavy: POSTER, gentle: NARROW, enter: "swing" },
+    { looks: ["glitch", "neon", "outline", "stripes"], heavy: NARROW, gentle: NARROW, enter: "stretch" },
+    { looks: ["wave", "gradient", "stamp", "soft"], heavy: ROUND, gentle: ROUND, enter: "flip" },
+    { looks: ["tower", "ticker", "glitch", "block", "gradient"], heavy: POSTER, gentle: POSTER, enter: "spin" },
   ];
   let song = "";
   let chosen = 0;
@@ -332,6 +335,174 @@
     return [ctx.measureText(word).width / 2, size * 0.9];
   };
 
+  // Draws `text` letter by letter around the origin; `each` moves or colours one.
+  function letters(ctx, text, each) {
+    const width = ctx.measureText(text).width;
+    ctx.textAlign = "left";
+    let before = "";
+    [...text].forEach((char, i) => {
+      const x = ctx.measureText(before).width - width / 2;
+      before += char;
+      ctx.save();
+      ctx.translate(x + ctx.measureText(char).width / 2, 0);
+      each(char, i, -ctx.measureText(char).width / 2);
+      ctx.restore();
+    });
+    ctx.textAlign = "center";
+    return width;
+  }
+
+  // Letters riding a wave, each a shade further round the colours.
+  LOOKS.wave = (ctx, { word, w, h, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.62, h * 0.28);
+    const hue = hues()[0] ?? 22;
+    ctx.shadowColor = "#000a";
+    ctx.shadowBlur = 16;
+    const width = letters(ctx, text, (char, i, x) => {
+      ctx.fillStyle = `hsl(${hue + i * 14} 95% 74%)`;
+      ctx.fillText(char, x, Math.sin(age / 140 + i * 0.75) * size * 0.11);
+    });
+    return [width / 2, size * 0.65];
+  };
+  // Letters stamped down one after another, each a little crooked.
+  LOOKS.stamp = (ctx, { word, w, h, seed, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.62, h * 0.3);
+    const each = Math.min(55, 280 / Math.max([...text].length, 1));
+    const width = letters(ctx, text, (char, i, x) => {
+      const t = clamp((age - i * each) / 130);
+      if (!t) return;
+      ctx.rotate((noise(seed + i) - 0.5) * 0.2);
+      ctx.scale(1 + (1 - ease(t)) * 1.1, 1 + (1 - ease(t)) * 1.1);
+      ctx.translate(x, 0);
+      slab(ctx, char, size);
+    });
+    return [width / 2, size * 0.55];
+  };
+  // Red and blue copies knocked out of place, settling into a white word.
+  LOOKS.glitch = (ctx, { word, w, h, seed, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.64, h * 0.3);
+    const tick = Math.floor(age / 60);
+    const shake = size * (0.025 + 0.12 * (1 - ease(age / 380)));
+    ctx.globalCompositeOperation = "screen";
+    for (const [color, side] of [["#ff2255", -1], ["#22d8ff", 1]]) {
+      ctx.fillStyle = color;
+      ctx.fillText(text, side * shake * (0.5 + noise(seed + tick + side)), (noise(tick + side * 9) - 0.5) * shake);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text, 0, 0);
+    // A torn strip slides sideways.
+    if (age < 420) {
+      ctx.beginPath();
+      ctx.rect(-w, (noise(seed + tick) - 0.5) * size * 0.7, w * 2, size * 0.12);
+      ctx.clip();
+      ctx.fillText(text, (noise(tick + 3) - 0.5) * size * 0.5, 0);
+    }
+    return [ctx.measureText(text).width / 2, size * 0.55];
+  };
+  // A sheen of the cover's colours running across the word.
+  LOOKS.gradient = (ctx, { word, w, h, age }) => {
+    const { heavy, italic } = STYLES[chosen];
+    const size = fit(ctx, word, heavy, `${italic ? "italic " : ""}900`, w * 0.64, h * 0.32);
+    const width = ctx.measureText(word).width;
+    const [first = 22, second = 190] = hues();
+    const shift = ((age / 1600) % 1) * width;
+    const sheen = ctx.createLinearGradient(-width + shift, -size / 2, width + shift, size / 2);
+    [first, second, first, second, first].forEach((hue, i) => sheen.addColorStop(i / 4, `hsl(${hue} 95% ${i % 2 ? 78 : 66}%)`));
+    ctx.lineJoin = "round";
+    ctx.lineWidth = size * 0.07;
+    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeText(word, 0, 0);
+    ctx.fillStyle = sheen;
+    ctx.fillText(word, 0, 0);
+    return [width / 2, size * 0.55];
+  };
+  // A neon tube that stutters as it lights.
+  LOOKS.neon = (ctx, { word, w, h, age }) => {
+    const size = fit(ctx, word, STYLES[chosen].gentle, 700, w * 0.6, h * 0.3);
+    const color = `hsl(${hues()[0] ?? 320} 100% 62%)`;
+    if (age < 260 && Math.floor(age / 55) % 2) ctx.globalAlpha *= 0.35;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    for (const [lineWidth, blur] of [[size * 0.075, size * 0.4], [size * 0.04, size * 0.16]]) {
+      ctx.lineWidth = lineWidth;
+      ctx.shadowBlur = blur;
+      ctx.strokeText(word, 0, 0);
+    }
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = Math.max(1, size * 0.012);
+    ctx.strokeStyle = "#fff";
+    ctx.strokeText(word, 0, 0);
+    return [ctx.measureText(word).width / 2, size * 0.6];
+  };
+  // A deep stack of coloured layers fanning out below the word.
+  LOOKS.tower = (ctx, { word, w, h, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.6, h * 0.28);
+    const hue = hues()[0] ?? 22;
+    const out = ease(age / 360);
+    for (let i = 5; i >= 1; i -= 1) {
+      ctx.fillStyle = `hsl(${hue + i * 32} 85% 55%)`;
+      ctx.fillText(text, 0, i * size * 0.085 * out);
+    }
+    ctx.fillStyle = "#fff";
+    ctx.fillText(text, 0, 0);
+    return [ctx.measureText(text).width / 2, size * 0.85];
+  };
+  // White capitals cut through with slanting bands of colour.
+  LOOKS.stripes = (ctx, { word, w, h, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.66, h * 0.32);
+    const width = ctx.measureText(text).width;
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 24;
+    const paint = tile.getContext("2d");
+    paint.fillStyle = "#fff";
+    paint.fillRect(0, 0, 24, 24);
+    paint.strokeStyle = extrude();
+    paint.lineWidth = 7;
+    for (const x of [-12, 12, 36]) {
+      paint.beginPath();
+      paint.moveTo(x - 6, 30);
+      paint.lineTo(x + 18, -6);
+      paint.stroke();
+    }
+    const bands = ctx.createPattern(tile, "repeat");
+    bands.setTransform(new DOMMatrix().translate((age / 30) % 24, 0));
+    ctx.shadowColor = "#000b";
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = bands;
+    ctx.fillText(text, 0, 0);
+    return [width / 2, size * 0.55];
+  };
+  // The word repeated on two tapes running opposite ways behind it.
+  LOOKS.ticker = (ctx, { word, w, h, seed, age }) => {
+    const text = word.toUpperCase();
+    const size = fit(ctx, text, STYLES[chosen].heavy, 900, w * 0.6, h * 0.3);
+    const strip = `${text} \u2022 `;
+    ctx.save();
+    ctx.font = `900 ${size * 0.3}px ${STYLES[chosen].heavy}`;
+    const step = Math.max(ctx.measureText(strip).width, 1);
+    ctx.textAlign = "left";
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.rotate((noise(seed) - 0.5) * 0.08 - side * 0.04);
+      ctx.translate(0, side * size * 0.82);
+      ctx.fillStyle = extrude();
+      ctx.fillRect(-w, -size * 0.22, w * 2, size * 0.44);
+      ctx.fillStyle = "#120d0b";
+      for (let x = -w + ((side * age * 0.09) % step) - step; x < w; x += step) ctx.fillText(strip, x, size * 0.02);
+      ctx.restore();
+    }
+    ctx.restore();
+    slab(ctx, text, size);
+    return [ctx.measureText(text).width / 2, size * 1.05];
+  };
+
   // Where a word starts from, `left` falling from 1 to 0 as it arrives.
   const ENTRIES = {
     pop: (ctx, left, t) => ctx.scale(0.62 + 0.38 * pop(t), 0.62 + 0.38 * pop(t)),
@@ -340,6 +511,12 @@
     rise: (ctx, left, t, w, h) => ctx.translate(0, left * h * 0.09),
     drop: (ctx, left, t, w, h) => ctx.translate(0, (pop(t) - 1) * h * 0.3),
     swing: (ctx, left) => ctx.rotate(-left * 0.28),
+    stretch: (ctx, left) => ctx.scale(1 + left * 1.4, 1 - left * 0.6),
+    flip: (ctx, left) => ctx.scale(1, Math.max(1 - left, 0.04)),
+    spin: (ctx, left) => {
+      ctx.rotate(left * 1.1);
+      ctx.scale(1 - left * 0.6, 1 - left * 0.6);
+    },
   };
 
   // A whole line keeps to one gentle look, or mixes the others word by word.
