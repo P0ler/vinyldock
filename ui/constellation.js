@@ -197,35 +197,75 @@
     ctx.globalAlpha = 1;
   }
 
+  // The cover flows like water: it is drawn aside, then put back in thin strips,
+  // each pushed a little by slow crossing waves; first rows, then columns.
+  const still = document.createElement("canvas");
+  const swayed = document.createElement("canvas");
+  const STRIP = 4;
+
+  function flow(ctx, w, h, time, paint) {
+    if (reduced.matches) return paint(ctx);
+    const k = Math.min(ctx.getTransform().a, 1.5);
+    const [wide, high] = [Math.round(w * k), Math.round(h * k)];
+    for (const canvas of [still, swayed]) {
+      if (canvas.width !== wide || canvas.height !== high) [canvas.width, canvas.height] = [wide, high];
+    }
+    const from = still.getContext("2d");
+    from.setTransform(k, 0, 0, k, 0, 0);
+    paint(from);
+    const amp = wide * 0.0065;
+    const wave = (at, speed, length) => Math.sin(at / length + time * speed);
+    const mid = swayed.getContext("2d");
+    // Underneath, so that no edge shows where a strip has moved off.
+    mid.drawImage(still, 0, 0);
+    for (let y = 0; y < high; y += STRIP) {
+      const u = y / high;
+      const dx = amp * (wave(u, 1.15, 0.055) + 0.6 * wave(u, -0.7, 0.023));
+      mid.drawImage(still, 0, y, wide, STRIP, dx, y, wide, STRIP);
+    }
+    ctx.drawImage(swayed, 0, 0, w, h);
+    for (let x = 0; x < wide; x += STRIP) {
+      const u = x / wide;
+      const dy = amp * (wave(u, 0.95, 0.045) + 0.6 * wave(u, -1.4, 0.019));
+      // A hair wider than a strip, so no seam shows between them.
+      ctx.drawImage(swayed, x, 0, STRIP, high, x / k, dy / k, STRIP / k + 0.5, h);
+    }
+  }
+
+  function picture(ctx, art, w, h, time) {
+    const zoom = 1.07 + 0.025 * Math.sin(time * 0.11);
+    const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
+    const width = art.naturalWidth * scale;
+    const height = art.naturalHeight * scale;
+    ctx.imageSmoothingQuality = "high";
+    const x = (w - width) / 2 + Math.sin(time * 0.07) * w * 0.008;
+    // Album covers fill even a full screen; the flow hides some softness.
+    if (scale <= 4.2) {
+      ctx.drawImage(art, x, (h - height) / 2, width, height);
+    } else {
+      // Too small to fill the screen sharply (videos, unknown songs): a dim
+      // backdrop with the picture itself at a size it can hold.
+      ctx.save();
+      ctx.filter = "blur(40px) brightness(0.55)";
+      ctx.drawImage(art, x, (h - height) / 2, width, height);
+      ctx.restore();
+      const fit = Math.min((h * 0.62) / art.naturalHeight, (w * 0.62) / art.naturalWidth, 3.5);
+      const fw = art.naturalWidth * fit;
+      const fh = art.naturalHeight * fit;
+      ctx.drawImage(art, (w - fw) / 2, (h - fh) / 2, fw, fh);
+    }
+  }
+
   function backdrop(ctx, w, h, time) {
     ctx.fillStyle = "#05060c";
     ctx.fillRect(0, 0, w, h);
     const art = document.getElementById("art");
     if (art && !art.hidden && art.complete && art.naturalWidth) {
-      const zoom = 1.04 + 0.025 * Math.sin(time * 0.11);
-      const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
-      const width = art.naturalWidth * scale;
-      const height = art.naturalHeight * scale;
-      ctx.imageSmoothingQuality = "high";
-      const x = (w - width) / 2 + Math.sin(time * 0.07) * w * 0.008;
-      if (scale <= 2.4) {
-        ctx.drawImage(art, x, (h - height) / 2, width, height);
-      } else {
-        // Too small to fill the screen sharply (videos, unknown songs): a dim
-        // backdrop with the picture itself at a size it can hold.
-        ctx.save();
-        ctx.filter = "blur(40px) brightness(0.55)";
-        ctx.drawImage(art, x, (h - height) / 2, width, height);
-        ctx.restore();
-        const fit = Math.min((h * 0.62) / art.naturalHeight, (w * 0.62) / art.naturalWidth, 3.5);
-        const fw = art.naturalWidth * fit;
-        const fh = art.naturalHeight * fit;
-        ctx.drawImage(art, (w - fw) / 2, (h - fh) / 2, fw, fh);
-      }
+      flow(ctx, w, h, time, (to) => picture(to, art, w, h, time));
     }
     const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
-    shade.addColorStop(0, "rgba(6,8,18,0.38)");
-    shade.addColorStop(1, "rgba(4,5,12,0.66)");
+    shade.addColorStop(0, "rgba(6,8,18,0.16)");
+    shade.addColorStop(1, "rgba(4,5,12,0.52)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
     rim(ctx, w, h, time);
