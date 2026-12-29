@@ -269,20 +269,6 @@
     if (duration) toastTimer = setTimeout(() => (toast.textContent = ""), duration);
   }
 
-  // Spotify is signed in to in an Edge window of its own (web_player.rs).
-  async function openWebPlayer() {
-    try {
-      const stop = await window.__TAURI__.event.listen("web-player-signed-in", () => {
-        stop();
-        say("Spotify is signed in. It now plays behind this app.");
-      });
-      await invoke("web_player_open");
-      say("Sign in to Spotify in the window that opened. It closes by itself.", 8000);
-    } catch (error) {
-      say(reason(error, "That did not work."));
-    }
-  }
-
   // ---- History ----
 
   const history = [{ name: "home" }];
@@ -577,7 +563,6 @@
     showMenu(box.right - 220, box.bottom + 4, [
       { label: signedIn ? "Sign out of Google" : "Sign in to Google", run: () => accountClicked() },
       { label: spotifySignedIn ? "Sign out of Spotify" : "Sign in to Spotify (unofficial)", run: () => spotifyClicked() },
-      { label: "Sign in to the Spotify player", run: () => openWebPlayer() },
     ]);
   }
 

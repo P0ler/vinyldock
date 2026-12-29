@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Where a song is played from first, once set up: Spotify's own web player in
-//! an Edge of its own (`browser.rs`), shown for signing in and then without a
-//! window. `bridge.js`, copied from ryotunes, talks to the player on the page;
-//! the way it is driven here follows ryotunes' `engine.go`. The sound does not
-//! pass through vinyldock's effects.
+//! Where a song is played from first, once signed in to Spotify: Spotify's own
+//! web player in an Edge of its own (`browser.rs`) with no window. `bridge.js`,
+//! copied from ryotunes, talks to the player on the page; driving it and signing
+//! it in from the app's own Spotify sign-in follow ryotunes too. The sound does
+//! not pass through vinyldock's effects.
 
 use super::browser::Browser;
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Url};
@@ -28,9 +28,8 @@ const FIRST_FOUND: &str = r#"((wanted) => {
   return link ? "spotify:track:" + link.getAttribute("href").split("/track/")[1].split("?")[0] : "wait";
 })"#;
 
-const SIGNED: &str = r#"location.host === "open.spotify.com" && (
-  document.querySelector('[data-testid="user-widget-link"]') ? "in" :
-  document.querySelector('[data-testid="login-button"]') ? "out" : "wait")"#;
+const SIGNED: &str = r#"location.host === "open.spotify.com"
+  && !!document.querySelector('[data-testid="user-widget-link"]')"#;
 
 const HEARD: &str = "window.ryotunes?.push(), (window.ryotunesOut ?? []).splice(0)";
 
@@ -49,10 +48,8 @@ static TRACK: Mutex<Option<(String, String)>> = Mutex::new(None);
 static WATCHED: AtomicU64 = AtomicU64::new(0);
 /// Goes up at each search, so that only the latest may silence the page.
 static SEARCHED: AtomicU64 = AtomicU64::new(0);
-/// The one Edge, showing its window while signing in and none while playing.
-static BROWSER: Mutex<Option<(Browser, bool)>> = Mutex::new(None);
-/// Whether the sign-in window is up.
-static SHOWN: AtomicBool = AtomicBool::new(false);
+/// The one Edge, with no window.
+static BROWSER: Mutex<Option<Browser>> = Mutex::new(None);
 /// The volume slider's position, as `f32` bits, for the next song too.
 static VOLUME: AtomicU32 = AtomicU32::new(0x3f80_0000);
 
@@ -60,7 +57,7 @@ fn held() -> MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn browser() -> MutexGuard<'static, Option<(Browser, bool)>> {
+fn browser() -> MutexGuard<'static, Option<Browser>> {
     BROWSER.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -72,80 +69,62 @@ pub fn track_id(title: &str) -> Option<String> {
 }
 
 fn ask(script: &str) -> Option<Value> {
-    browser().as_mut()?.0.eval(script)
+    browser().as_mut()?.eval(script)
 }
 
 fn go(address: &str) -> bool {
-    browser().as_mut().is_some_and(|(running, _)| running.navigate(address))
+    browser().as_mut().is_some_and(|running| running.navigate(address))
 }
 
 /// Closes Edge, if it is up.
 pub fn shutdown() {
-    SHOWN.store(false, SeqCst);
-    if let Some((running, _)) = browser().take() {
+    if let Some(running) = browser().take() {
         running.close();
     }
 }
 
-/// The Edge with or without a window, starting it afresh if need be.
-fn start(app: &AppHandle, visible: bool) -> Result<(), String> {
-    let mut held = browser();
-    if held.as_mut().is_some_and(|(running, shown)| *shown == visible && running.running()) {
-        return Ok(());
-    }
-    if let Some((old, _)) = held.take() {
-        old.close();
-    }
-    let profile = app.path().app_data_dir().map_err(|e| e.to_string())?.join("spotify-player");
-    let mut running = Browser::start(&profile, visible.then_some(HOME))?;
-    if !visible {
-        running.on_every_page(&format!("{OUTBOX}\n{BRIDGE}"));
-    }
-    *held = Some((running, visible));
-    Ok(())
+fn profile(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("spotify-player"))
 }
 
-/// Written once the person has opened the window to sign in.
-fn marker(app: &AppHandle) -> Option<std::path::PathBuf> {
-    Some(app.path().app_data_dir().ok()?.join("web-player"))
-}
-
-/// While the sign-in window is up: once the person is in, it closes by itself.
-fn close_when_signed_in(app: AppHandle) {
-    std::thread::spawn(move || {
-        let mut was_out = false;
-        while SHOWN.load(SeqCst) {
-            std::thread::sleep(LOOK * 2);
-            if !browser().as_mut().is_some_and(|(running, _)| running.running()) {
-                SHOWN.store(false, SeqCst);
-                break;
-            }
-            match ask(SIGNED).as_ref().and_then(Value::as_str) {
-                Some("out") => was_out = true,
-                Some("in") if was_out => {
-                    shutdown();
-                    let _ = app.emit_to("main", "web-player-signed-in", ());
-                }
-                _ => {}
-            }
-        }
-    });
-}
-
-/// Opens Spotify in its own Edge window, to sign in.
-#[tauri::command(async)]
-pub fn web_player_open(app: AppHandle) -> Result<(), String> {
+/// Signing out of Spotify signs the player out too.
+pub fn forget(app: &AppHandle) {
     stop();
     shutdown();
-    start(&app, true)?;
-    if let Some(marker) = marker(&app) {
-        let _ = marker.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(marker, "");
+    if let Ok(profile) = profile(app) {
+        let _ = std::fs::remove_dir_all(profile);
     }
-    if !SHOWN.swap(true, SeqCst) {
-        close_when_signed_in(app);
+}
+
+/// Edge, starting it if need be.
+fn start(app: &AppHandle) -> Result<(), String> {
+    let mut held = browser();
+    if held.as_mut().is_some_and(Browser::running) {
+        return Ok(());
     }
+    if let Some(old) = held.take() {
+        old.close();
+    }
+    let mut running = Browser::start(&profile(app)?)?;
+    running.on_every_page(&format!("{OUTBOX}\n{BRIDGE}"));
+    *held = Some(running);
     Ok(())
+}
+
+/// Signs the page in with a one-time link made from the app's own sign-in, the
+/// way Spotify's desktop app signs a browser in: no password is asked for.
+fn sign_in(app: &AppHandle, wanted: &dyn Fn() -> bool) -> Result<(), String> {
+    let app = app.clone();
+    let asked = std::thread::spawn(move || tauri::async_runtime::block_on(crate::spotify::web_sign_in(&app)));
+    let link = asked.join().map_err(|_| "the Spotify sign-in failed")??;
+    go(&link);
+    for _ in 0..TRIES {
+        std::thread::sleep(LOOK);
+        if !wanted() || ask(SIGNED) == Some(Value::Bool(true)) {
+            return Ok(());
+        }
+    }
+    Err("Spotify did not sign its player in".into())
 }
 
 fn search(title: &str, artist: &str) -> Option<Url> {
@@ -174,13 +153,10 @@ fn read(uri: &str) -> Option<(State, bool)> {
 
 /// Finds the song and plays it. `wanted` turns false if another is chosen.
 pub fn play(app: &AppHandle, title: &str, artist: &str, wanted: &dyn Fn() -> bool) -> Result<(), String> {
-    if !marker(app).is_some_and(|marker| marker.exists()) {
-        return Err("the Spotify web player has not been set up".into());
+    if !crate::spotify::spotify_status(app.clone()) {
+        return Err("not signed in to Spotify".into());
     }
-    if SHOWN.load(SeqCst) {
-        return Err("still signing in to Spotify".into());
-    }
-    start(app, false)?;
+    start(app)?;
     let mine = SEARCHED.fetch_add(1, SeqCst) + 1;
     if !go(search(title, artist).ok_or("bad search")?.as_str()) {
         shutdown(); // It no longer answers: a fresh one next time.
@@ -189,6 +165,7 @@ pub fn play(app: &AppHandle, title: &str, artist: &str, wanted: &dyn Fn() -> boo
     let path = serde_json::to_string(&format!("/search/{title} {artist}/tracks")).map_err(|e| e.to_string())?;
     let find = format!("{FIRST_FOUND}({path})");
     let mut uri: Option<String> = None;
+    let mut signed = false;
     for _ in 0..TRIES {
         std::thread::sleep(LOOK);
         if !wanted() {
@@ -200,7 +177,13 @@ pub fn play(app: &AppHandle, title: &str, artist: &str, wanted: &dyn Fn() -> boo
         }
         let Some(uri) = &uri else {
             match ask(&find).as_ref().and_then(Value::as_str) {
-                Some("out") => return Err("sign in to the Spotify player first".into()),
+                Some("out") if !signed => {
+                    signed = true;
+                    sign_in(app, wanted)?;
+                    if wanted() {
+                        go(search(title, artist).ok_or("bad search")?.as_str());
+                    }
+                }
                 Some(found) if found.starts_with("spotify:track:") => {
                     let level = f32::from_bits(VOLUME.load(SeqCst));
                     let asked = serde_json::to_string(found).map_err(|e| e.to_string())?;

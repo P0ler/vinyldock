@@ -1,6 +1,6 @@
 //! YouTube Music inside vinyldock: `api` searches and streams one song's audio
 //! into memory, which the local player plays with its effects while it arrives.
-//! Nothing is saved to disk. Spotify's web player is tried first if set up,
+//! Nothing is saved to disk. Spotify's web player is tried first if signed in,
 //! then this, and yt-dlp last.
 
 pub mod account;
@@ -93,7 +93,7 @@ fn play(app: &AppHandle, queue: Vec<Song>, index: usize) -> Result<(), String> {
             failed.is_none()
         };
         let wanted = || REQUEST.load(SeqCst) == request;
-        // Spotify's web player first, if it has been set up.
+        // Spotify's web player first, if signed in to Spotify.
         match web_player::play(&app, &item.title, &item.artist, &wanted) {
             Ok(()) => {
                 if wanted() {

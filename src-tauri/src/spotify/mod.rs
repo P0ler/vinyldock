@@ -94,6 +94,30 @@ pub async fn lyrics(app: &AppHandle, id: &str) -> Option<Vec<(Option<i64>, Strin
     Some(lines.collect())
 }
 
+/// A one-time link that signs Spotify's web player in as this account.
+pub async fn web_sign_in(app: &AppHandle) -> Result<String, String> {
+    let session = session(app).await?;
+    let mut headers = http::HeaderMap::new();
+    headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("application/json"));
+    let body = r#"{"url":"https://open.spotify.com/"}"#;
+    let answer = session
+        .spclient()
+        .request(&http::Method::POST, "/sessiontransfer/v1/token", Some(headers), Some(body.as_bytes()))
+        .await
+        .map_err(|e| format!("Spotify refused to sign its web player in: {e}"))?;
+    let answer: Value = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
+    let token = answer["token"].as_str().ok_or("Spotify sent no web player sign-in")?;
+    let mut link = Url::parse("https://accounts.spotify.com/login/ott/v2").map_err(|e| e.to_string())?;
+    link.set_fragment(Some(&format!("token={}", url_safe(token))));
+    Ok(link.into())
+}
+
+fn url_safe(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
 async fn session(app: &AppHandle) -> Result<Session, String> {
     let mut held = SESSION.lock().await;
     if let Some(session) = held.as_ref().filter(|s| !s.is_invalid()) {
@@ -224,6 +248,7 @@ pub async fn spotify_sign_out(app: AppHandle) -> Result<(), String> {
         }
     }
     library::forget();
+    crate::youtube::web_player::forget(&app);
     if let Some(session) = SESSION.lock().await.take() {
         session.shutdown();
     }

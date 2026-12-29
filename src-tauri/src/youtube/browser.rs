@@ -1,5 +1,5 @@
-//! An Edge of our own, with its own profile, driven over its DevTools port on
-//! this PC only. It is shown for signing in and has no window while it plays.
+//! An Edge of our own, with its own profile and no window, driven over its
+//! DevTools port on this PC only.
 
 use serde_json::{json, Value};
 use std::net::TcpStream;
@@ -39,11 +39,22 @@ fn page_address(profile: &Path) -> Option<(u16, String)> {
     Some((port, page["webSocketDebuggerUrl"].as_str()?.to_string()))
 }
 
+fn connect(port: u16, address: String) -> Result<WebSocket<TcpStream>, String> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    stream.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
+    Ok(tungstenite::client(address, stream).map_err(|e| e.to_string())?.0)
+}
+
 impl Browser {
-    /// With an address, a window showing it; without, no window and a blank page.
-    pub fn start(profile: &Path, window: Option<&str>) -> Result<Self, String> {
+    pub fn start(profile: &Path) -> Result<Self, String> {
         let path = edge().ok_or("Microsoft Edge was not found")?;
         std::fs::create_dir_all(profile).map_err(|e| e.to_string())?;
+        // One left running by a run that was cut off would take over the new one.
+        if let Some(mut left) = page_address(profile).and_then(|(port, url)| connect(port, url).ok()) {
+            let _ = left.send(Message::text(json!({ "id": 1, "method": "Browser.close" }).to_string()));
+            let _ = left.read();
+            std::thread::sleep(Duration::from_secs(1));
+        }
         // Left from the last run, it would name a port nobody answers on.
         let _ = std::fs::remove_file(profile.join("DevToolsActivePort"));
         let mut command = Command::new(path);
@@ -54,20 +65,14 @@ impl Browser {
             .args(["--disable-background-timer-throttling", "--disable-renderer-backgrounding"]);
         // Media keys and the system's now-playing are vinyldock's to handle.
         command.arg("--disable-features=HardwareMediaKeyHandling,MediaSessionService");
-        if let Some(address) = window {
-            command.arg(format!("--app={address}"));
-        } else {
-            // Spotify turns away a browser that calls itself headless.
-            command.args(["--headless=new", "--window-size=1280,900"]).arg(format!("--user-agent={USER_AGENT}")).arg("about:blank");
-        }
+        // Spotify turns away a browser that calls itself headless.
+        command.args(["--headless=new", "--window-size=1280,900"]).arg(format!("--user-agent={USER_AGENT}")).arg("about:blank");
         let mut child = command.spawn().map_err(|e| format!("Edge did not start: {e}"))?;
         let begun = Instant::now();
         while begun.elapsed() < STARTING {
             std::thread::sleep(Duration::from_millis(200));
             let Some((port, socket_url)) = page_address(profile) else { continue };
-            let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
-            stream.set_read_timeout(Some(PATIENCE)).map_err(|e| e.to_string())?;
-            let (socket, _) = tungstenite::client(socket_url, stream).map_err(|e| e.to_string())?;
+            let socket = connect(port, socket_url)?;
             return Ok(Self { child, socket, last: 0 });
         }
         let _ = child.kill();
@@ -131,7 +136,7 @@ mod tests {
     #[ignore]
     fn live_bridge_boots_without_a_window() {
         let profile = std::env::temp_dir().join("vinyldock-edge-test");
-        let mut browser = Browser::start(&profile, None).unwrap();
+        let mut browser = Browser::start(&profile).unwrap();
         browser.on_every_page("window.ryotunesOut = []; window.ryotunesEmit = (m) => window.ryotunesOut.push(m);");
         browser.on_every_page(include_str!("bridge.js"));
         assert!(browser.navigate("https://open.spotify.com/search/believer/tracks"));
@@ -147,6 +152,9 @@ mod tests {
         );
         std::thread::sleep(std::time::Duration::from_secs(3));
         println!("drm: {:?}", browser.eval("window.drm"));
+        browser.navigate("https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F");
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        println!("login: {:?}", browser.eval("[location.host, location.pathname, !!document.querySelector('input')].join(' ')"));
         browser.close();
     }
 }
