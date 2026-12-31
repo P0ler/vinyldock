@@ -358,4 +358,32 @@
     ctx.setLineDash([size * 3 * drawn + 0.1, size * 3 * (1 - drawn)]);
     stroke(ctx, text, size * 0.03, hsl(hue, 100, 68));
   });
+
+  // A departure board: each letter on its own flap, rattling through the
+  // alphabet until it lands, left to right.
+  window.VinylFx.add("depth-splitflap", (ctx, o) => {
+    const { clamp, letters, noise } = window.VinylFx;
+    const glyphs = [...o.text].length;
+    const step = Math.min(90, 520 / glyphs);
+    letters(ctx, o.text, (char, i, x, width) => {
+      if (!char.trim()) return;
+      const left = 220 + i * step - o.age; // ms until this flap stops
+      const tick = Math.floor(o.age / 55);
+      const shown = left > 0 ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[Math.floor(noise(o.seed + i * 31 + tick) * 26)] : char;
+      const high = o.size * 1.16;
+      ctx.fillStyle = "#17151a";
+      ctx.fillRect(x + width * 0.03, -high / 2, width * 0.94, high);
+      // The top half falls with each change, and once more as it lands.
+      const fall = left > 0 ? (o.age % 55) / 55 : clamp(-left / 110);
+      ctx.save();
+      ctx.scale(1, 0.25 + 0.75 * fall);
+      ctx.textAlign = "center";
+      ctx.fillStyle = left > 0 ? `hsl(${o.hue} 80% 72%)` : "#fff";
+      // Only Latin capitals can rattle; other scripts keep their own letter.
+      ctx.fillText(/[A-Z]/.test(char) ? shown : char, x + width / 2, 0, width * 0.92);
+      ctx.restore();
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x + width * 0.03, -o.size * 0.012, width * 0.94, o.size * 0.024);
+    });
+  });
 })();

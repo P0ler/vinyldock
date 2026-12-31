@@ -13,7 +13,7 @@
     heartbreak: mood("broken?|goodbye|alone|lonely|cry(ing)?|cried|tears?|hurts?|pain|miss(ing)?|lost|leave|leaving|gone|sorry|judaa?i|bewafa|dard|aans(u|oo)|rona|roya|tanha|yaadein|yaad|दर्द|आँसू|जुदाई|ਦਰਦ|ਯਾਦ", [218, 265], "☂", 3,
       "soft warp-shatter warp-melt warp-cut warp-smoke motion-gravity fill-ice depth-cast"),
     night: mood("night|tonight|midnight|moon(light)?|dark(ness)?|sleep|raat(an|ein)?|chand|chann|andhera|neend|रात|चाँद|चांद|ਰਾਤ|ਚੰਨ", [250, 300], "☾", 1,
-      "neon soft frame-neonbox frame-spotlight depth-float warp-smoke frame-orbit"),
+      "depth-splitflap neon soft frame-neonbox frame-spotlight depth-float warp-smoke frame-orbit"),
     rain: mood("rain(ing|y)?|water|ocean|sea|river|waves?|storm|drown(ing)?|baarish|barsaa?t|saawan|paani|samundar|meeh|बारिश|पानी|ਮੀਂਹ|ਪਾਣੀ", [200, 175], "☔", 7,
       "wave warp-rain fill-water warp-ripple fill-ripples fill-bubbles depth-mirror"),
     fire: mood("fire|flames?|burn(ing|t)?|heat|hot|lit|blaze|aag|agg|jala(a|na)?|sholay|आग|ਅੱਗ", [16, 45], "✹", 2,
@@ -23,7 +23,7 @@
     money: mood("money|cash|rich|gold(en)?|diamonds?|bands|racks|bank|boss|king|queen|crown|brands?|gucci|paisa|paise|daulat|ameer|पैसा|ਪੈਸਾ", [45, 140], "$", 4,
       "fill-gold depth-bevel frame-marquee fill-chrome frame-laurel frame-starburst depth-emboss"),
     road: mood("road|car|drive|driving|ride|riding|speed|highway|race|wheels?|city|street|gadd?[iy]|gaddiyan|safar|raah|sadak|shehar|गाड़ी|सफ़र|ਗੱਡੀ", [28, 200], "➤", 5,
-      "motion-skid ticker marker depth-vanish frame-filmstrip fill-zigzag motion-march"),
+      "depth-splitflap motion-skid ticker marker depth-vanish frame-filmstrip fill-zigzag motion-march"),
     sky: mood("sky|skies|stars?|shine|shining|fly(ing)?|heaven|dreams?|sun(shine)?|aasmaa?n|asman|sitar[ea]|taare|udd?|khwaab|sapne|आसमान|सपने|ਤਾਰੇ|ਅਸਮਾਨ", [210, 50], "★", 1,
       "fill-starfield fill-holo frame-sunrays warp-fireworks motion-orbit wave depth-sundial"),
     anger: mood("hate|fight(ing)?|war|kill|mad|rage|enemy|enemies|gun|blood|savage|gussa|ladai|dushman|vair[iy]?|goli|गुस्सा|ਵੈਰੀ", [0, 30], "⚡", 6,
@@ -33,7 +33,7 @@
   };
   // Songs that name none of these go by how fast they are sung.
   const SLOW = mood("", null, "", 3, "soft echo gradient depth-float depth-letterpress depth-emboss outline");
-  const FAST = mood("", null, "", 2, "block stamp outline card motion-bounce depth-march motion-shuffle");
+  const FAST = mood("", null, "", 2, "depth-splitflap block stamp outline card motion-bounce depth-march motion-shuffle");
 
   const SHARE = 0.45;
   const hash = (text) => [...text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "")].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) >>> 0, 7);
