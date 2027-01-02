@@ -1,12 +1,12 @@
 /* Stage themes: the lyrics fill the window, with a small player bar below. */
-body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"]) {
+body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"], [data-theme="orbit"]) {
   --accent: #b58cff;
   --bg: #0c0c14;
   background: #0c0c14;
   align-items: end;
 }
 
-body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"]) main {
+body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"], [data-theme="orbit"]) main {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) auto;
   grid-template-areas: "art info controls" "art bar controls" "pill pill pill";
@@ -21,7 +21,7 @@ body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data
   text-align: left;
 }
 
-body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"]) {
+body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data-theme="halo"], [data-theme="orbit"]) {
   #record { grid-area: art; width: 48px; margin: 0; border-radius: 10px; animation: none; box-shadow: none; }
   #record::after, #art { inset: 0; width: 100%; height: 100%; border-radius: 10px; }
   .spindle { display: none; }
@@ -38,9 +38,9 @@ body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data
 }
 
 /* Left alone, the header goes too, leaving only the picture. */
-body[data-theme="halo"] #lp .lp-head { transition: opacity 0.6s; }
-body.lp-away[data-theme="halo"] #lp .lp-head,
-body.lp-away[data-theme="halo"] #tb-buttons { opacity: 0 !important; }
+body:is([data-theme="halo"], [data-theme="orbit"]) #lp .lp-head { transition: opacity 0.6s; }
+body.lp-away:is([data-theme="halo"], [data-theme="orbit"]) #lp .lp-head,
+body.lp-away:is([data-theme="halo"], [data-theme="orbit"]) #tb-buttons { opacity: 0 !important; }
 
 /* Halo's button between its two views, above the player bar. Only over a theme:
    the Classic page is lv-open without lp-over (lyricspage.js). */

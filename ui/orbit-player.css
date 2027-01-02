@@ -1,0 +1,292 @@
+/* Orbit theme's player (orbit-player.js). Every length is a share of the disc's
+   radius, so one size moves them all. Shown only over the theme. */
+
+@property --end { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+#vo-player, #vo-menu { display: none; }
+
+/* The player bar keeps working, unseen and out of the Tab order. */
+html body.lp-over[data-theme="orbit"] > main#vd-bar#vd-bar {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.lp-over[data-theme="orbit"] #vd-scene { opacity: var(--vo-light, 1); transition: opacity 0.3s; }
+
+body.lp-over[data-theme="orbit"] #vo-player {
+  --r: calc(min(max(12.2vh, 92px), 100vw / 4) * var(--size, 1));
+  --x: calc(var(--r) * 0.447); /* The disc's centre, from the left and the bottom. */
+  --y: calc(var(--r) * 1.53);
+  --reach: calc(var(--r) * 1.23); /* From there to the middle of a row's cover. */
+  --thumb: calc(var(--r) * 0.238);
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 21;
+  display: block;
+  width: calc(var(--r) * 2.7);
+  height: calc(var(--r) * 2.65);
+  color: #fff;
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  text-align: left;
+  pointer-events: none;
+}
+#vo-player :is(.vo-area, .vo-disc, .vo-band, .vo-row, .vo-button, .vo-grip) { pointer-events: auto; }
+#vo-player .vo-area { position: absolute; inset: 0 0 calc(var(--r) * 0.42); }
+#vo-player button {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#vo-player button:hover:enabled { filter: none; }
+
+/* ---- Disc ---- */
+
+#vo-player :is(.vo-disc, .vo-rim) {
+  position: absolute;
+  left: calc(var(--x) - var(--r));
+  bottom: calc(var(--y) - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  border-radius: 50%;
+}
+#vo-player .vo-disc {
+  background: #141112;
+  box-shadow:
+    0 0 calc(var(--r) * 0.2) color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 calc(var(--r) * 0.5) color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: box-shadow 0.7s;
+}
+#vo-player.vo-empty .vo-disc { cursor: default; }
+#vo-player .vo-turning { position: absolute; inset: 0; animation: vo-turn 10s linear infinite; }
+#vo-player .vo-turning img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+#vo-player:is(.vo-active, :not(.vo-playing)) .vo-turning { animation-play-state: paused; }
+@keyframes vo-turn { to { transform: rotate(-360deg); } }
+
+/* Thin rings drifting outwards, while the pointer is elsewhere. */
+#vo-player .vo-rings { position: absolute; inset: 0; transition: opacity 0.2s; }
+#vo-player:is(.vo-active, .vo-empty) .vo-rings { opacity: 0; }
+#vo-player .vo-rings i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 84%, #00000040 89%, #00000040 95%, transparent 97%, #ffd9c840 98%, #ffd9c840 99.5%, transparent);
+  opacity: 0;
+  animation: vo-ripple 12s linear infinite;
+}
+#vo-player .vo-rings i:nth-child(2) { animation-delay: -3s; }
+#vo-player .vo-rings i:nth-child(3) { animation-delay: -6s; }
+#vo-player .vo-rings i:nth-child(4) { animation-delay: -9s; }
+#vo-player:not(.vo-playing) .vo-rings i { animation-play-state: paused; }
+@keyframes vo-ripple {
+  from { transform: scale(0.44); opacity: 0; }
+  12%, 92% { opacity: 1; }
+  to { transform: scale(1); opacity: 0; }
+}
+
+#vo-player .vo-flash { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; }
+#vo-player .vo-flash svg { width: calc(var(--r) * 0.25); height: calc(var(--r) * 0.25); fill: #fff; filter: drop-shadow(0 0 6px #000a); }
+
+/* ---- Rim ---- */
+
+#vo-player .vo-rim { outline: none; touch-action: none; }
+#vo-player .vo-rim svg { position: absolute; fill: none; inset: calc(var(--r) * -0.1); width: calc(var(--r) * 2.2); height: calc(var(--r) * 2.2); }
+#vo-player .vo-line { stroke-width: 1.3; }
+#vo-player .vo-strong { stop-color: var(--accent); transition: stop-color 0.7s; }
+#vo-player .vo-pale { stop-color: color-mix(in srgb, var(--accent) 45%, #9a8a84); transition: stop-color 0.7s; }
+#vo-player :is(.vo-played, .vo-loud) { stroke: #fff; stroke-width: 1.8; opacity: 0; transition: opacity 0.24s; }
+#vo-player .vo-loud { stroke-width: 1.3; transform: scaleY(-1); } /* Fills from the bottom up. */
+#vo-player:is(.vo-active, .vo-pinned) .vo-played { opacity: 1; }
+#vo-player .vo-rim:focus-visible .vo-played { stroke-width: 4; }
+#vo-player.vo-sounding .vo-played { opacity: 0; }
+#vo-player.vo-sounding .vo-loud { opacity: 1; }
+#vo-player .vo-band { stroke: #0000; stroke-width: 12; pointer-events: stroke; cursor: pointer; touch-action: none; }
+#vo-player.vo-empty .vo-band { pointer-events: none; }
+
+/* ---- Songs ---- */
+
+#vo-player .vo-fan { position: absolute; left: var(--x); bottom: var(--y); }
+#vo-player .vo-row {
+  position: absolute;
+  top: calc(var(--thumb) / -2);
+  left: calc(var(--thumb) / -2);
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: var(--thumb);
+  border-radius: 6px;
+  text-align: left;
+  transform-origin: calc(var(--thumb) / 2) 50%;
+  transition:
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--wait, 0ms),
+    opacity 0.5s var(--wait, 0ms),
+    --end 0.7s var(--wait, 0ms);
+}
+#vo-player .vo-row.vo-gone { pointer-events: none; transition-duration: 0.7s, 0.25s, 0.7s; }
+#vo-player .vo-cover {
+  position: relative;
+  flex: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border-radius: 22%;
+  background: #ffffff14;
+  transform: scale(0.776);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--wait, 0ms);
+}
+#vo-player .vo-cover img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+#vo-player .vo-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--accent);
+  border-radius: inherit;
+  box-shadow: 0 0 calc(var(--r) * 0.066) color-mix(in srgb, var(--accent) 60%, transparent);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#vo-player .vo-now .vo-cover { transform: none; }
+#vo-player .vo-now .vo-cover::after { opacity: 1; transition-delay: 0.45s; }
+
+#vo-player .vo-text {
+  --label: max(calc(var(--r) * 0.0574), 8px);
+  position: relative;
+  max-width: max(calc(var(--r) * 0.84), 98px);
+  margin-left: calc(var(--r) * 0.061);
+  text-shadow: 0 1px 3px #0006;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--wait, 0ms), opacity 0.5s;
+}
+#vo-player .vo-text > span { display: block; white-space: nowrap; }
+#vo-player :is(.vo-title, .vo-artist) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / var(--end)));
+}
+#vo-player .vo-title { font-size: max(calc(var(--r) * 0.1025), 12px); margin-bottom: -0.15em; font-weight: 700; line-height: 1.35; }
+#vo-player .vo-artist { font-size: max(calc(var(--r) * 0.0738), 10px); line-height: 1.25; color: #ffffffad; }
+#vo-player .vo-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  color: #ffb545;
+  font-size: var(--label);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+/* The label sits above, so the three lines together stay level with the cover. */
+#vo-player .vo-now .vo-text { transform: translateY(calc(var(--label) * 0.55)); }
+#vo-player .vo-now .vo-label { opacity: 1; transition-delay: 0.45s; }
+#vo-player .vo-ghost .vo-text { opacity: 0; }
+#vo-player .vo-ghost { pointer-events: none; }
+#vo-player .vo-row:hover:not(.vo-now) .vo-artist { color: #fff; }
+#vo-player .vo-row:hover .vo-cover { filter: brightness(1.15); }
+/* These words lie over the buttons, which need the clicks. */
+#vo-player .vo-now { pointer-events: none; }
+#vo-player .vo-now .vo-cover { pointer-events: auto; }
+
+/* ---- Buttons ---- */
+
+#vo-player .vo-controls {
+  position: absolute;
+  left: calc(var(--r) * 1.491);
+  bottom: calc(var(--r) * 2.403);
+  display: flex;
+  gap: calc(var(--r) * 0.035);
+}
+#vo-player :is(.vo-controls, .vo-grip) {
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 4px;
+  transition: opacity 0.24s, translate 0.24s, visibility 0s 0.24s;
+}
+#vo-player:is(.vo-active, .vo-pinned) :is(.vo-controls, .vo-grip) {
+  visibility: visible;
+  opacity: 1;
+  translate: none;
+  transition: opacity 0.16s, translate 0.16s, visibility 0s;
+}
+#vo-player .vo-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--r) * 0.204);
+  height: calc(var(--r) * 0.204);
+  border: 1px solid #ffffff47;
+  border-radius: 30%;
+  background: #ffffff2e;
+  backdrop-filter: blur(8px);
+  color: #f4eae8;
+}
+#vo-player .vo-button:hover:enabled { background: #ffffff4d; }
+#vo-player .vo-button[aria-pressed="true"] { background: #ffffff61; border-color: #ffffff8c; color: #fff; }
+#vo-player :is(.vo-button, .vo-grip) svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#vo-player .vo-button[data-mode="one"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 9%;
+  height: 9%;
+  border-radius: 50%;
+  background: currentColor;
+}
+#vo-player .vo-grip {
+  position: absolute;
+  left: calc(var(--r) * 2.64 - 12px);
+  bottom: calc(var(--r) * 0.48 - 12px);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: #d8d3d0b3;
+  cursor: nesw-resize;
+  touch-action: none;
+}
+#vo-player .vo-grip svg { width: max(calc(var(--r) * 0.08), 10px); height: max(calc(var(--r) * 0.08), 10px); }
+
+#vo-player :is(.vo-disc, .vo-button, .vo-row, .vo-grip):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#vo-player .vo-disc:focus-visible { outline-offset: -5px; }
+
+/* ---- Menu ---- */
+
+body.lp-over[data-theme="orbit"] #vo-menu:not([hidden]) {
+  position: fixed;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid #ffffff47;
+  border-radius: 11px;
+  background: #2b2728e6;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 28px #0009;
+}
+#vo-menu button {
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: #f4eae8;
+  font: 0.8rem "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  text-align: left;
+}
+#vo-menu button:is(:hover, :focus-visible):enabled { outline: none; background: #ffffff2e; filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  #vo-player .vo-turning { animation: none; }
+  #vo-player .vo-rings { display: none; }
+  #vo-player *, #vo-player *::after { transition: opacity 0.15s !important; }
+}

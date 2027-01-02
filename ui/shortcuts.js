@@ -50,6 +50,7 @@
       }
       const action = keys[event.code];
       if (!action || event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+      if (event.target.closest?.("#vo-menu")) return; // Orbit's menu takes its own keys.
       // On the song bar the arrows move within the song, not between songs.
       if (event.code.startsWith("Arrow") && event.target.closest?.('[role="slider"]')) return;
       if (event.code === "Space" && event.target.closest?.("button")) {
