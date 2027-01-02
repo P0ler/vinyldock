@@ -697,7 +697,13 @@ void main() {
         if (!isWordPotentiallyVisible(wd, cam, sNow, w, h)) continue;
         const pt = projectPoint2D(wd.cx, wd.cy, cam, w, h, unitPx);
         if (!pt) continue;
-        const pxSize = wd.sizeCells * sNow * cam.pitch;
+        const dX = wd.cx - cam.cu;
+        const dY = wd.cy - cam.cv;
+        const a = unitPx / Math.max(cam.pitch, 1);
+        const denom = a - cam.tx * dX - cam.ty * dY;
+        if (denom <= 0.1) continue;
+        const perspPitch = cam.pitch * Math.min(Math.max(a / denom, 0.25), 2.5);
+        const pxSize = wd.sizeCells * sNow * perspPitch;
         if (pxSize < 2) continue;
         const r = Math.round(wd.color[0] * 255);
         const g = Math.round(wd.color[1] * 255);
@@ -707,7 +713,7 @@ void main() {
         ctx.rotate(wd.rotRad);
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.font = `${wd.weight} ${pxSize.toFixed(1)}px ${window.VinylGridLyrics.FONT}`;
-        const baseOffset = (wd.metrics.ascCells - wd.metrics.descCells) * 0.5 * sNow * cam.pitch;
+        const baseOffset = (wd.metrics.ascCells - wd.metrics.descCells) * 0.5 * sNow * perspPitch;
         ctx.fillText(wd.text, 0, baseOffset);
         ctx.restore();
       }

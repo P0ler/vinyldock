@@ -17,6 +17,9 @@
   const TICKER_FOLLOW_TAU = 175;
   const HOLD_AFTER_END_MS = 3200;
   const TRACK_DRIFT_MS = 900;
+  const LINE_SUNG_FRAC = 0.88;
+  const LINE_MS_PER_SYLLABLE = 520;
+  const LINE_MAX_SPAN_MS = 6000;
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (v, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
@@ -368,6 +371,24 @@
       && line.words.some((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs));
   }
 
+  function countSyllables(raw) {
+    const cleaned = String(raw ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, "");
+    if (!cleaned) return 1;
+    if (/[a-z]/.test(cleaned)) {
+      // Vowel groups handle romanized Hindi directly (keep trailing 'e', do not merge across 'y').
+      const groups = cleaned.match(/[aeiou]+/g);
+      if (!groups) return 1;
+      let count = groups.length;
+      if (/[bcdfghjklmnpqrstvwxz]y$/.test(cleaned)) count += 1;
+      return Math.max(1, count);
+    }
+    return Math.max(1, Math.round(splitGraphemes(cleaned).length / 2.2));
+  }
+
   function applyWordTimings(tokens, line) {
     const timed = Array.isArray(line.words)
       ? line.words.filter((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs))
@@ -473,12 +494,19 @@
       });
     }
 
-    // Line-level only: bring the whole line in at its timestamp with a short
-    // per-word stagger (~60 ms/word), all words fully visible within 500 ms.
-    const n = tokens.length;
-    const maxStartSpan = Math.max(0, Math.min(500 - WORD_FADE_MS, lineDur * 0.5));
-    const step = n > 1 ? Math.min(60, maxStartSpan / (n - 1)) : 0;
-    return tokens.map((tok, i) => ({ ...tok, at: line.timeMs + i * step }));
+    // Line-level only: distribute across the line's sung span (from line timestamp
+    // to near the next line, capped for long instrumental gaps), weighted by syllables.
+    const rawLineDur = Math.max(line.endMs - line.timeMs, 0);
+    const weights = tokens.map((tok) => countSyllables(tok.raw));
+    const totalWeight = Math.max(weights.reduce((s, n) => s + n, 0), 1);
+    const maxSpan = Math.min(LINE_MAX_SPAN_MS, totalWeight * LINE_MS_PER_SYLLABLE);
+    const sungSpan = Math.max(0, Math.min(rawLineDur * LINE_SUNG_FRAC, maxSpan));
+    let cum = 0;
+    return tokens.map((tok, i) => {
+      const at = line.timeMs + (cum / totalWeight) * sungSpan;
+      cum += weights[i];
+      return { ...tok, at };
+    });
   }
 
   // ---- Layout Choosing ----

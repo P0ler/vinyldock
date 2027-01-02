@@ -9,10 +9,16 @@
   // ---- Timing & Easing Constants ----
 
   const ENTER_MS = 155; // ~4.6 frames at 30 fps (Parts 1-3: 4-5 frames)
-  const LINE_BURST_SPAN_MS = 340; // Fast burst when only line timings exist
-  const LINE_WORD_STAGGER_MS = 55;
-  const MAX_LEAD_MOVE_MS = 900; // Longest phrase-jump move (Parts 1-2: ~26f = 870 ms)
-  const MAX_WORD_MOVE_MS = 620;
+  const LINE_SUNG_FRAC = 0.88; // Estimate line-only words up to near the next line
+  const LINE_MS_PER_SYLLABLE = 520; // Cap per syllable for long instrumental gaps
+  const LINE_MAX_SPAN_MS = 6000; // Hard cap on estimated sung span per line
+  const WORD_GAP = 0.10; // Min OBB clearance between words
+  const LINE_GAP = 0.14; // Min OBB clearance between consecutive lines
+  const LENS_K = 0.74; // Must match grid.js barrel distortion constant
+  const CHROME_TOP_PX = 84; // Top tabs (#lp .lp-head min-height: 76px) + small margin
+  const CHROME_BOTTOM_PX = 96; // Bottom player bar (--bar: 88px) + small margin
+  const MAX_LEAD_MOVE_MS = 380; // Crisp phrase-jump whip just before the next line
+  const MAX_WORD_MOVE_MS = 280; // Crisp word whip just before the next word
   const HOLD_AFTER_END_MS = 5000;
   const TRACK_DRIFT_MS = 900;
   const SHUTTER_MS = 26; // ~0.8 frame at 30 fps for silky whip + radial scale smear
@@ -179,10 +185,14 @@
 
   // ---- Font Readiness ----
 
-  const FONT_CHECK = '800 32px "Montserrat"';
+  const FONT_CHECKS = ['600 32px "Montserrat"', '700 32px "Montserrat"', '800 32px "Montserrat"'];
   let fontReady = false;
   let fontFailed = false;
   let fontWatching = false;
+
+  function isMontserratReady() {
+    return FONT_CHECKS.every((f) => document.fonts.check(f));
+  }
 
   function onFontLoaded() {
     if (fontReady) return;
@@ -204,20 +214,27 @@
       fontReady = true;
       return true;
     }
-    if (document.fonts.check(FONT_CHECK)) {
+    if (isMontserratReady()) {
       fontReady = true;
       return true;
     }
     if (!fontWatching) {
       fontWatching = true;
-      document.fonts.addEventListener("loadingdone", () => {
-        if (!fontReady && document.fonts.check(FONT_CHECK)) {
+      document.fonts.addEventListener("loadingdone", (event) => {
+        const hasMontserrat = event.fontfaces?.some(
+          (f) => f.family.replace(/['"]/g, "").toLowerCase() === "montserrat",
+        );
+        if (!fontReady && isMontserratReady()) {
           onFontLoaded();
+        } else if (hasMontserrat) {
+          invalidateWorld();
+          redraw();
         }
       });
-      document.fonts.load(FONT_CHECK).then(
-        (loaded) => {
-          if ((loaded && loaded.length > 0) || document.fonts.check(FONT_CHECK)) {
+      Promise.allSettled(FONT_CHECKS.map((f) => document.fonts.load(f))).then(
+        (results) => {
+          const anyLoaded = results.some((r) => r.status === "fulfilled" && r.value && r.value.length > 0);
+          if (anyLoaded || isMontserratReady()) {
             onFontLoaded();
           } else {
             onFontUnavailable();
@@ -376,6 +393,24 @@
       && line.words.some((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs));
   }
 
+  function countSyllables(raw) {
+    const cleaned = String(raw ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, "");
+    if (!cleaned) return 1;
+    if (/[a-z]/.test(cleaned)) {
+      // Vowel groups handle romanized Hindi directly (keep trailing 'e', do not merge across 'y').
+      const groups = cleaned.match(/[aeiou]+/g);
+      if (!groups) return 1;
+      let count = groups.length;
+      if (/[bcdfghjklmnpqrstvwxz]y$/.test(cleaned)) count += 1;
+      return Math.max(1, count);
+    }
+    return Math.max(1, Math.round(splitGraphemes(cleaned).length / 2.2));
+  }
+
   function applyWordTimings(tokens, line) {
     const timed = Array.isArray(line.words)
       ? line.words.filter((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs))
@@ -479,11 +514,19 @@
       });
     }
 
-    // Line-timed only: quick burst right from line.timeMs (never a slow spread).
-    const n = tokens.length;
-    const maxSpan = Math.max(0, Math.min(LINE_BURST_SPAN_MS, lineDur * 0.45));
-    const step = n > 1 ? Math.min(LINE_WORD_STAGGER_MS, maxSpan / (n - 1)) : 0;
-    return tokens.map((tok, i) => ({ ...tok, at: line.timeMs + i * step, wordTimed: false }));
+    // Line-level only: distribute across the line's sung span (from line timestamp
+    // to near the next line, capped for long instrumental gaps), weighted by syllables.
+    const rawLineDur = Math.max(line.endMs - line.timeMs, 0);
+    const weights = tokens.map((tok) => countSyllables(tok.raw));
+    const totalWeight = Math.max(weights.reduce((s, n) => s + n, 0), 1);
+    const maxSpan = Math.min(LINE_MAX_SPAN_MS, totalWeight * LINE_MS_PER_SYLLABLE);
+    const sungSpan = Math.max(0, Math.min(rawLineDur * LINE_SUNG_FRAC, maxSpan));
+    let cum = 0;
+    return tokens.map((tok, i) => {
+      const at = line.timeMs + (cum / totalWeight) * sungSpan;
+      cum += weights[i];
+      return { ...tok, at, wordTimed: false };
+    });
   }
 
   // ---- Glyph Measurement ----
@@ -491,8 +534,12 @@
   const MEASURE_PX = 100;
   function measureWordCells(displayText, weight, sizeCells) {
     ruler.font = `${weight} ${MEASURE_PX}px ${FONT}`;
+    ruler.textAlign = "center";
+    ruler.textBaseline = "alphabetic";
     const m = ruler.measureText(displayText);
-    const widthPx = Math.max(m.width, MEASURE_PX * 0.25);
+    const abLeft = Math.max(m.actualBoundingBoxLeft || 0, 0);
+    const abRight = Math.max(m.actualBoundingBoxRight || 0, 0);
+    const widthPx = Math.max(m.width, abLeft + abRight, 2 * Math.max(abLeft, abRight), MEASURE_PX * 0.25);
     const ascPx = Math.max(m.actualBoundingBoxAscent || 0, MEASURE_PX * 0.68);
     const descPx = Math.max(m.actualBoundingBoxDescent || 0, MEASURE_PX * 0.14);
     const inkW = (widthPx / MEASURE_PX) * sizeCells;
@@ -500,7 +547,7 @@
     const ascCells = (ascPx / MEASURE_PX) * sizeCells;
     const descCells = (descPx / MEASURE_PX) * sizeCells;
     // Slight padding so anti-aliased glyph edges never clip against quad edges.
-    const pad = sizeCells * 0.14;
+    const pad = sizeCells * 0.08;
     return {
       inkW,
       inkH,
@@ -518,25 +565,185 @@
     return { rw: w * c + h * s, rh: w * s + h * c };
   }
 
-  function boxesOverlap(a, b, margin) {
-    return Math.abs(a.cx - b.cx) < (a.rw + b.rw) * 0.5 + margin
-      && Math.abs(a.cy - b.cy) < (a.rh + b.rh) * 0.5 + margin;
+  function wordCorners(cx, cy, w, h, rad) {
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    // Matches WORD_VERT clockwise rotation on the y-down world plane.
+    return [
+      [cx + (-hw) * c - (-hh) * s, cy + (-hw) * s + (-hh) * c],
+      [cx + hw * c - (-hh) * s, cy + hw * s + (-hh) * c],
+      [cx + hw * c - hh * s, cy + hw * s + hh * c],
+      [cx + (-hw) * c - hh * s, cy + (-hw) * s + hh * c],
+    ];
   }
 
-  // ---- Framing Helper (landscape-aware, matches Part 3 framing rule) ----
+  function makeOBB(cx, cy, w, h, rotRad) {
+    const cos = Math.cos(rotRad);
+    const sin = Math.sin(rotRad);
+    return {
+      cx,
+      cy,
+      w,
+      h,
+      hw: w * 0.5,
+      hh: h * 0.5,
+      rotRad,
+      cos,
+      sin,
+      rw: w * Math.abs(cos) + h * Math.abs(sin),
+      rh: w * Math.abs(sin) + h * Math.abs(cos),
+    };
+  }
 
-  function computeFraming(rotW, rotH, w, h, isKey, bareLen, unitPx) {
+  function obbsOverlap(a, b, pad = 0) {
+    const dx = b.cx - a.cx;
+    const dy = b.cy - a.cy;
+    if (Math.abs(dx) >= (a.rw + b.rw) * 0.5 + pad) return false;
+    if (Math.abs(dy) >= (a.rh + b.rh) * 0.5 + pad) return false;
+
+    const ac = Math.abs(a.cos * b.cos + a.sin * b.sin);
+    const as = Math.abs(b.sin * a.cos - b.cos * a.sin);
+
+    if (Math.abs(dx * a.cos + dy * a.sin) >= a.hw + b.hw * ac + b.hh * as + pad) return false;
+    if (Math.abs(-dx * a.sin + dy * a.cos) >= a.hh + b.hw * as + b.hh * ac + pad) return false;
+    if (Math.abs(dx * b.cos + dy * b.sin) >= b.hw + a.hw * ac + a.hh * as + pad) return false;
+    if (Math.abs(-dx * b.sin + dy * b.cos) >= b.hh + a.hw * as + a.hh * ac + pad) return false;
+    return true;
+  }
+
+  const SPATIAL_CELL = 8;
+  function createSpatialIndex() {
+    const buckets = new Map();
+    const all = [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    function insert(obb) {
+      all.push(obb);
+      const x0 = obb.cx - obb.rw * 0.5;
+      const x1 = obb.cx + obb.rw * 0.5;
+      const y0 = obb.cy - obb.rh * 0.5;
+      const y1 = obb.cy + obb.rh * 0.5;
+      minX = Math.min(minX, x0);
+      maxX = Math.max(maxX, x1);
+      minY = Math.min(minY, y0);
+      maxY = Math.max(maxY, y1);
+      const gx0 = Math.floor(x0 / SPATIAL_CELL);
+      const gx1 = Math.floor(x1 / SPATIAL_CELL);
+      const gy0 = Math.floor(y0 / SPATIAL_CELL);
+      const gy1 = Math.floor(y1 / SPATIAL_CELL);
+      for (let gx = gx0; gx <= gx1; gx += 1) {
+        for (let gy = gy0; gy <= gy1; gy += 1) {
+          const k = `${gx},${gy}`;
+          let list = buckets.get(k);
+          if (!list) {
+            list = [];
+            buckets.set(k, list);
+          }
+          list.push(obb);
+        }
+      }
+    }
+
+    function overlaps(obb, pad) {
+      if (!all.length) return false;
+      const x0 = obb.cx - obb.rw * 0.5 - pad;
+      const x1 = obb.cx + obb.rw * 0.5 + pad;
+      const y0 = obb.cy - obb.rh * 0.5 - pad;
+      const y1 = obb.cy + obb.rh * 0.5 + pad;
+      const gx0 = Math.floor(x0 / SPATIAL_CELL);
+      const gx1 = Math.floor(x1 / SPATIAL_CELL);
+      const gy0 = Math.floor(y0 / SPATIAL_CELL);
+      const gy1 = Math.floor(y1 / SPATIAL_CELL);
+      const seen = new Set();
+      for (let gx = gx0; gx <= gx1; gx += 1) {
+        for (let gy = gy0; gy <= gy1; gy += 1) {
+          const list = buckets.get(`${gx},${gy}`);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i += 1) {
+            const other = list[i];
+            if (seen.has(other)) continue;
+            seen.add(other);
+            if (obbsOverlap(obb, other, pad)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    return {
+      insert,
+      overlaps,
+      bounds: () => ({ minX, maxX, minY, maxY }),
+    };
+  }
+
+  function findFreeOffset(startX, startY, prefAngle, stepBase, pad, canPlaceAt, index, envRW, envRH) {
+    if (canPlaceAt(startX, startY, pad)) return [startX, startY];
+    const dr = Math.max(0.55, stepBase);
+    const maxRings = 64;
+    for (let ring = 1; ring <= maxRings; ring += 1) {
+      const r = ring * dr;
+      const count = Math.max(12, Math.min(48, ring * 8));
+      for (let k = 0; k < count; k += 1) {
+        const ang = prefAngle + (k / count) * Math.PI * 2;
+        const tx = startX + Math.cos(ang) * r;
+        const ty = startY + Math.sin(ang) * r;
+        if (canPlaceAt(tx, ty, pad)) return [tx, ty];
+      }
+    }
+    const b = index.bounds();
+    const dx = Math.cos(prefAngle);
+    const dy = Math.sin(prefAngle);
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      const fx = dx >= 0 ? b.maxX + envRW * 0.5 + pad + 1.0 : b.minX - envRW * 0.5 - pad - 1.0;
+      if (canPlaceAt(fx, startY, pad)) return [fx, startY];
+      return [fx, (b.minY + b.maxY) * 0.5];
+    }
+    const fy = dy >= 0 ? b.maxY + envRH * 0.5 + pad + 1.0 : b.minY - envRH * 0.5 - pad - 1.0;
+    if (canPlaceAt(startX, fy, pad)) return [startX, fy];
+    return [(b.minX + b.maxX) * 0.5, fy];
+  }
+
+  // Inverse of grid.js forward barrel lens along an axis so ink fills target screen fraction.
+  function lensUnscale(frac) {
+    const kf = clamp(LENS_K * frac, 0, 1.32);
+    return kf < 1e-4 ? frac : Math.tan(kf) / LENS_K;
+  }
+
+  // Symmetric vertical fraction around screen centre that stays clear of top tabs & player bar.
+  function safeHeightFrac(h) {
+    const safeHalfH = Math.max(h * 0.5 - Math.max(CHROME_TOP_PX, CHROME_BOTTOM_PX), h * 0.25);
+    return (safeHalfH * 2) / Math.max(h, 1);
+  }
+
+  // ---- Framing Helper (landscape-aware, lens-compensated, chrome-safe) ----
+
+  function computeFraming(inkRotW, inkRotH, w, h, isKey, bareLen, unitPx) {
     const scaleRef = unitPx / 360;
     const aspect = w / Math.max(h, 1);
-    const targetFillW = isKey ? (aspect >= 1.2 ? 0.56 : 0.78) : (aspect >= 1.2 ? 0.44 : 0.64);
-    const targetFillH = bareLen <= 2 ? 0.34 : 0.38;
-    const pitchW = (w * targetFillW) / Math.max(rotW, 0.2);
-    const pitchH = (h * targetFillH) / Math.max(rotH, 0.2);
+    const safeFracH = safeHeightFrac(h);
+    let targetScreenW;
+    if (aspect >= 1.2) {
+      targetScreenW = isKey
+        ? (bareLen >= 8 ? 0.70 : 0.64)
+        : (bareLen <= 1 ? 0.34 : bareLen === 2 ? 0.50 : 0.54);
+    } else {
+      targetScreenW = isKey ? 0.80 : (bareLen <= 1 ? 0.45 : 0.68);
+    }
+    const baseFillH = aspect >= 1.2 ? (bareLen <= 2 ? 0.50 : 0.56) : (bareLen <= 2 ? 0.36 : 0.42);
+    const targetScreenH = Math.min(baseFillH, safeFracH * (bareLen <= 2 ? 0.72 : 0.76));
+    const pitchW = (w * lensUnscale(targetScreenW)) / Math.max(inkRotW, 0.2);
+    const pitchH = (h * lensUnscale(targetScreenH)) / Math.max(inkRotH, 0.2);
     let pitch = Math.min(pitchW, pitchH);
-    const maxPitch = (bareLen <= 2 ? 360 : 290) * scaleRef;
-    // Never clamp long words tighter than ~72% of width so they always fit inside the lens.
-    const minPitch = Math.min(62 * scaleRef, (w * 0.72) / Math.max(rotW, 0.5));
-    pitch = clamp(pitch, Math.max(minPitch, 22), maxPitch);
+    const maxPitch = (bareLen <= 2 ? 480 : 360) * scaleRef;
+    // Cap long words so they always fit comfortably inside the lens.
+    const maxFitPitch = (w * lensUnscale(0.76)) / Math.max(inkRotW, 0.5);
+    pitch = Math.max(Math.min(pitch, maxFitPitch, maxPitch), 22);
     return pitch;
   }
 
@@ -551,28 +758,32 @@
     return [tx, ty];
   }
 
+  const COMPASS_DIRS = Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * Math.PI * 2;
+    return [Math.cos(a), Math.sin(a), a];
+  });
+
   // ---- Deterministic World Layout Builder ----
 
   function buildWorld(lines, w, h) {
     const unitPx = Math.min(w, h) * 0.5;
     const aspect = w / Math.max(h, 1);
-    const scaleRef = unitPx / 360;
 
     const firstLineTime = lines[0].timeMs;
     const placed = [];
     const frames = [];
+    const index = createSpatialIndex();
 
-    let cursorX = 0;
-    let cursorY = 0;
     let lastPlaced = null;
+    let sheetSumX = 0;
+    let sheetSumY = 0;
     let runTilt = 0;
     let runRemaining = 0;
     let prevRed = false;
     let prevDarkIdx = -1;
     let prevWordId = 0;
 
-    const lineStartAngle = randRange(songSeed + 7, -0.65, 0.35);
-    let phraseAngle = lineStartAngle;
+    let prevMoveAngle = randRange(songSeed + 7, 0, Math.PI * 2);
 
     for (let li = 0; li < lines.length; li += 1) {
       const line = lines[li];
@@ -580,7 +791,6 @@
       if (!rawTokens.length) continue;
 
       const timedTokens = applyWordTimings(rawTokens, line);
-      const isLineTimed = !hasWordTimings(line);
 
       // Decide which words are key/emphasis words in this line.
       let longestIdx = 0;
@@ -597,179 +807,8 @@
       });
 
       const lineSeed = hashInt(songSeed ^ hashInt(li * 7919 + 17));
-      // Phrase jump: leap 6.5 - 10.5 cells into fresh empty grid on each new line!
-      if (lastPlaced) {
-        const jumpDist = randRange(lineSeed + 23, 6.8, 10.5);
-        // Alternate mostly up-right / right / slightly down-right so it feels like a flowing map.
-        const dirSign = (li % 2 === 0) ? -1 : 1;
-        phraseAngle = dirSign * randRange(lineSeed + 29, 0.25, 1.05);
-        cursorX = lastPlaced.cx + Math.cos(phraseAngle) * jumpDist;
-        cursorY = lastPlaced.cy + Math.sin(phraseAngle) * jumpDist;
-      }
 
-      const lineWords = [];
-      let lineMinX = Infinity;
-      let lineMaxX = -Infinity;
-      let lineMinY = Infinity;
-      let lineMaxY = -Infinity;
-
-      // For line-timed lyrics, arrange the words tightly as a cluster so a single
-      // camera move frames the whole line crisply while words pop in rapidly.
-      if (isLineTimed) {
-        const maxPerRow = timedTokens.length <= 3 ? timedTokens.length : timedTokens.length <= 6 ? 3 : 4;
-        const rows = [];
-        for (let r = 0; r < timedTokens.length; r += maxPerRow) {
-          rows.push(timedTokens.slice(r, r + maxPerRow));
-        }
-
-        const baseRot = rand01(lineSeed + 41) < 0.35 ? 0 : randRange(lineSeed + 43, -8, 8);
-        const lineGapY = 0.42;
-        let rowY = 0;
-        let globalTi = 0;
-
-        const tempWords = [];
-        for (let ri = 0; ri < rows.length; ri += 1) {
-          const row = rows[ri];
-          let rowW = 0;
-          let maxRowH = 0;
-          const rowItems = [];
-
-          for (let ci = 0; ci < row.length; ci += 1) {
-            const tok = row[ci];
-            const ti = globalTi++;
-            const wSeed = hashInt(lineSeed ^ hashInt(ti * 2654435761));
-            const { bare, len } = bareList[ti];
-            const isKey = ti === longestIdx || (!MINOR_WORDS.has(bare) && len >= 5 && rand01(wSeed + 3) < 0.45);
-            const displayText = applyOddCasing(tok.raw, isKey, wSeed + 5);
-            const weight = isKey ? (rand01(wSeed + 7) < 0.5 ? 800 : 700) : (rand01(wSeed + 7) < 0.5 ? 600 : 700);
-            const sizeCells = isKey ? randRange(wSeed + 11, 1.45, 2.05) : randRange(wSeed + 11, 1.05, 1.45);
-
-            // Alternate red/dark cleanly.
-            let color;
-            if (isKey || (!prevRed && rand01(wSeed + 19) < 0.45)) {
-              color = RED_PALETTE[hashInt(wSeed + 23) % RED_PALETTE.length];
-              prevRed = true;
-            } else {
-              let di = hashInt(wSeed + 29) % DARK_PALETTE.length;
-              if (di === prevDarkIdx) di = (di + 1) % DARK_PALETTE.length;
-              color = DARK_PALETTE[di];
-              prevDarkIdx = di;
-              prevRed = false;
-            }
-
-            const metrics = measureWordCells(displayText, weight, sizeCells);
-            rowItems.push({ tok, ti, wSeed, bareLen: len, isKey, displayText, weight, sizeCells, color, metrics });
-            rowW += metrics.inkW + (ci > 0 ? 0.38 : 0);
-            maxRowH = Math.max(maxRowH, metrics.inkH);
-          }
-
-          let rx = -rowW / 2 + randRange(lineSeed + ri * 31, -0.3, 0.3);
-          for (let ci = 0; ci < rowItems.length; ci += 1) {
-            const it = rowItems[ci];
-            const localX = rx + it.metrics.inkW * 0.5;
-            const localY = rowY + maxRowH * 0.5;
-            tempWords.push({ ...it, localX, localY });
-            rx += it.metrics.inkW + 0.38;
-          }
-          rowY += maxRowH + lineGapY;
-        }
-
-        const totalLocalH = Math.max(rowY - lineGapY, 0.5);
-        const rad = (baseRot * Math.PI) / 180;
-        const cosR = Math.cos(rad);
-        const sinR = Math.sin(rad);
-
-        // Compute line cluster bounding box & find clean empty spot.
-        let cMinX = Infinity;
-        let cMaxX = -Infinity;
-        let cMinY = Infinity;
-        let cMaxY = -Infinity;
-        for (const it of tempWords) {
-          const ly = it.localY - totalLocalH * 0.5;
-          const ox = it.localX * cosR - ly * sinR;
-          const oy = it.localX * sinR + ly * cosR;
-          const { rw, rh } = rotatedExtents(it.metrics.inkW, it.metrics.inkH, rad);
-          cMinX = Math.min(cMinX, ox - rw * 0.5);
-          cMaxX = Math.max(cMaxX, ox + rw * 0.5);
-          cMinY = Math.min(cMinY, oy - rh * 0.5);
-          cMaxY = Math.max(cMaxY, oy + rh * 0.5);
-        }
-        const clusterRW = cMaxX - cMinX;
-        const clusterRH = cMaxY - cMinY;
-        const recent = placed.slice(-28);
-        let cx = cursorX;
-        let cy = cursorY;
-        for (let step = 0; step < 18; step += 1) {
-          const testBox = { cx, cy, rw: clusterRW, rh: clusterRH };
-          if (!recent.some((p) => boxesOverlap(testBox, p, 0.8))) break;
-          const ang = phraseAngle + step * 0.65;
-          cx += Math.cos(ang) * 2.2;
-          cy += Math.sin(ang) * 2.2;
-        }
-
-        for (const it of tempWords) {
-          const ly = it.localY - totalLocalH * 0.5;
-          const wx = cx + (it.localX * cosR - ly * sinR);
-          const wy = cy + (it.localX * sinR + ly * cosR);
-          const { rw, rh } = rotatedExtents(it.metrics.inkW, it.metrics.inkH, rad);
-          const enterStart = li === 0 && it.ti === 0 ? line.timeMs : Math.max(line.timeMs, it.tok.at - 20);
-          const enterEnd = enterStart + ENTER_MS;
-          const wd = {
-            id: ++prevWordId,
-            text: it.displayText,
-            weight: it.weight,
-            color: it.color,
-            sizeCells: it.sizeCells,
-            cx: wx,
-            cy: wy,
-            rotRad: rad,
-            metrics: it.metrics,
-            rw,
-            rh,
-            enterStart,
-            enterEnd,
-            landAt: line.timeMs,
-            lineIndex: li,
-          };
-          placed.push(wd);
-          lineWords.push(wd);
-          lineMinX = Math.min(lineMinX, wx - rw * 0.5);
-          lineMaxX = Math.max(lineMaxX, wx + rw * 0.5);
-          lineMinY = Math.min(lineMinY, wy - rh * 0.5);
-          lineMaxY = Math.max(lineMaxY, wy + rh * 0.5);
-        }
-
-        lastPlaced = placed[placed.length - 1];
-        const lcx = (lineMinX + lineMaxX) * 0.5;
-        const lcy = (lineMinY + lineMaxY) * 0.5;
-        const lrw = lineMaxX - lineMinX;
-        const lrh = lineMaxY - lineMinY;
-        const targetFillW = aspect >= 1.2 ? 0.58 : 0.80;
-        const targetFillH = 0.52;
-        let pitch = Math.min(
-          (w * targetFillW) / Math.max(lrw, 0.5),
-          (h * targetFillH) / Math.max(lrh, 0.5),
-        );
-        pitch = clamp(pitch, 32 * scaleRef, 220 * scaleRef);
-        const [tx, ty] = pickTilt(lineSeed + 77, aspect, false);
-        const prevEnd = frames.length ? frames[frames.length - 1].endMs : 0;
-        const gap = frames.length ? line.timeMs - prevEnd : 0;
-        const moveDur = frames.length ? clamp(gap, 180, MAX_LEAD_MOVE_MS) : 0;
-        frames.push({
-          cu: lcx + randRange(lineSeed + 83, -0.15, 0.15),
-          cv: lcy + randRange(lineSeed + 89, -0.1, 0.1),
-          pitch,
-          tx,
-          ty,
-          startMs: line.timeMs - moveDur,
-          endMs: line.timeMs,
-          moveDur,
-          lineIndex: li,
-        });
-        continue;
-      }
-
-      // ---- Word-timed lyrics: one dramatic camera whip per word (exact 1:1 with reference) ----
+      // ---- Word-by-word layout & camera whip for ALL songs (including line-level-only) ----
       for (let ti = 0; ti < timedTokens.length; ti += 1) {
         const tok = timedTokens[ti];
         const wSeed = hashInt(lineSeed ^ hashInt(ti * 2654435761));
@@ -782,8 +821,8 @@
           ? (len >= 6 || rand01(wSeed + 7) < 0.55 ? 800 : 700)
           : (len <= 3 ? 600 : 700);
         const sizeCells = isKey
-          ? randRange(wSeed + 11, 1.55, 2.35)
-          : (len <= 1 ? randRange(wSeed + 11, 1.0, 1.55) : randRange(wSeed + 11, 1.2, 1.95));
+          ? randRange(wSeed + 11, 1.65, 2.55)
+          : (len <= 1 ? randRange(wSeed + 11, 0.95, 1.45) : randRange(wSeed + 11, 1.15, 1.85));
 
         // Alternate black/navy/teal with dark maroon/crimson (like Parts 1-3).
         let color;
@@ -798,7 +837,7 @@
           prevRed = false;
         }
 
-        // Rotation: alternating small tilts in -16..+16 deg; short runs sometimes share one tilt.
+        // Rotation: alternating small tilts in -14..+14 deg; short runs sometimes share one tilt.
         let rotDeg;
         if (ti > 0 && runRemaining > 0) {
           rotDeg = runTilt + randRange(wSeed + 31, -1.5, 1.5);
@@ -808,7 +847,7 @@
           runRemaining = 0;
         } else {
           const sign = rand01(wSeed + 41) < 0.5 ? -1 : 1;
-          rotDeg = sign * randRange(wSeed + 43, 5, 16);
+          rotDeg = sign * randRange(wSeed + 43, 4, 14);
           if (!isKey && rand01(wSeed + 47) < 0.35) {
             runTilt = rotDeg;
             runRemaining = 1 + (hashInt(wSeed + 53) % 2);
@@ -818,60 +857,78 @@
         }
         const rotRad = (rotDeg * Math.PI) / 180;
         const metrics = measureWordCells(displayText, weight, sizeCells);
-        const { rw, rh } = rotatedExtents(metrics.inkW, metrics.inkH, rotRad);
+        const { rw, rh } = rotatedExtents(metrics.quadW, metrics.quadH, rotRad);
+        const inkExt = rotatedExtents(metrics.inkW, metrics.inkH, rotRad);
 
-        // Placement relative to previous word: zig-zagging 0.5-1.5 cells clear, no overlap!
-        let cx = cursorX;
-        let cy = cursorY;
-        if (ti > 0 && lastPlaced) {
-          const dirChoices = [
-            [1, -0.35],
-            [0.85, 0.72],
-            [0.2, -1.05],
-            [-0.45, 0.95],
-            [0.95, 0.12],
-            [-0.75, -0.55],
-            [0.15, 1.1],
-            [-0.9, 0.35],
-          ];
-          const startIdx = hashInt(wSeed + 59) % dirChoices.length;
-          const recent = placed.slice(-26);
-          let found = false;
+        // Placement relative to previous word: fill every side (above, below, left, right)
+        // tightly around the sheet centroid while varying step direction, zero overlap.
+        let cx = 0;
+        let cy = 0;
+        if (lastPlaced) {
+          const minPad = (li > 0 && ti === 0) ? LINE_GAP : WORD_GAP;
+          const sheetCx = placed.length ? sheetSumX / placed.length : 0;
+          const sheetCy = placed.length ? sheetSumY / placed.length : 0;
+          const startIdx = hashInt(wSeed + 59) % COMPASS_DIRS.length;
+          let best = null;
+          let bestScore = Infinity;
 
-          for (let attempt = 0; attempt < dirChoices.length * 3; attempt += 1) {
-            const [dx, dy] = dirChoices[(startIdx + attempt) % dirChoices.length];
-            const distMul = 1.0 + Math.floor(attempt / dirChoices.length) * 0.65;
-            const norm = Math.hypot(dx, dy);
-            const ux = dx / norm;
-            const uy = dy / norm;
-            const gap = randRange(wSeed + 61 + attempt * 7, 0.55, 1.35) * distMul;
-            const spanX = (lastPlaced.rw + rw) * 0.5 + gap;
-            const spanY = (lastPlaced.rh + rh) * 0.5 + gap;
-            const tx = lastPlaced.cx + ux * spanX;
-            const ty = lastPlaced.cy + uy * spanY;
-            const testBox = { cx: tx, cy: ty, rw, rh };
-            if (!recent.some((p) => boxesOverlap(testBox, p, 0.38))) {
-              cx = tx;
-              cy = ty;
-              found = true;
-              break;
+          for (let ring = 0; ring < 3 && !best; ring += 1) {
+            const distMul = 1.0 + ring * 0.30;
+            for (let k = 0; k < COMPASS_DIRS.length; k += 1) {
+              const idx = (startIdx + k) % COMPASS_DIRS.length;
+              const [ux, uy, ang] = COMPASS_DIRS[idx];
+              const gap = randRange(wSeed + 61 + ring * 37 + k * 7, 0.14, 0.38) * distMul;
+              const sepX = (lastPlaced.rw + rw) * 0.5 + gap;
+              const sepY = (lastPlaced.rh + rh) * 0.5 + gap;
+              // Exact ray distance to clear the previous word's AABB along (ux, uy).
+              const t = Math.min(
+                sepX / Math.max(Math.abs(ux), 1e-4),
+                sepY / Math.max(Math.abs(uy), 1e-4),
+              );
+              const tx = lastPlaced.cx + ux * t;
+              const ty = lastPlaced.cy + uy * t;
+              const testOBB = makeOBB(tx, ty, metrics.quadW, metrics.quadH, rotRad);
+              if (index.overlaps(testOBB, minPad)) continue;
+
+              // Gently pull toward an oval matching landscape aspect and penalise repeating
+              // the previous direction so words wrap above, below, left and right evenly.
+              const distCenter = Math.hypot((tx - sheetCx) * 0.55, ty - sheetCy);
+              let dAng = Math.abs(ang - prevMoveAngle);
+              if (dAng > Math.PI) dAng = Math.PI * 2 - dAng;
+              const sameDirPenalty = (1.0 - dAng / Math.PI) * 2.2;
+              const jitter = randRange(wSeed + 149 + k * 13, 0, 1.1);
+              const score = distCenter + sameDirPenalty + jitter;
+              if (score < bestScore) {
+                bestScore = score;
+                best = { cx: tx, cy: ty, ang };
+              }
             }
           }
-          if (!found) {
-            cx = lastPlaced.cx + (lastPlaced.rw + rw) * 0.5 + 1.8;
-            cy = lastPlaced.cy + randRange(wSeed + 71, -1.2, 1.2);
-          }
-        } else if (li > 0) {
-          // Ensure first word of a new phrase lands on completely empty grid!
-          const recent = placed.slice(-26);
-          for (let step = 0; step < 16; step += 1) {
-            const testBox = { cx, cy, rw, rh };
-            if (!recent.some((p) => boxesOverlap(testBox, p, 0.9))) break;
-            const ang = phraseAngle + step * 0.58;
-            cx += Math.cos(ang) * 2.1;
-            cy += Math.sin(ang) * 2.1;
+
+          if (best) {
+            cx = best.cx;
+            cy = best.cy;
+            prevMoveAngle = best.ang;
+          } else {
+            const stepBase = Math.max(0.55, Math.min(rw, rh) * 0.30);
+            const prefAng = (prevMoveAngle + 2.39996) % (Math.PI * 2);
+            [cx, cy] = findFreeOffset(
+              lastPlaced.cx,
+              lastPlaced.cy,
+              prefAng,
+              stepBase,
+              minPad,
+              (tx, ty, pad) => !index.overlaps(makeOBB(tx, ty, metrics.quadW, metrics.quadH, rotRad), pad),
+              index,
+              rw,
+              rh,
+            );
+            prevMoveAngle = (Math.atan2(cy - lastPlaced.cy, cx - lastPlaced.cx) + Math.PI * 2) % (Math.PI * 2);
           }
         }
+
+        const obb = makeOBB(cx, cy, metrics.quadW, metrics.quadH, rotRad);
+        index.insert(obb);
 
         // Strict timing: word finishes scaling 0->1 right as it is sung (never before first line).
         const isFirstWord = li === 0 && ti === 0;
@@ -888,8 +945,8 @@
           cy,
           rotRad,
           metrics,
-          rw,
-          rh,
+          rw: obb.rw,
+          rh: obb.rh,
           enterStart,
           enterEnd,
           landAt: tok.at,
@@ -897,8 +954,10 @@
         };
         placed.push(wd);
         lastPlaced = wd;
+        sheetSumX += cx;
+        sheetSumY += cy;
 
-        const pitch = computeFraming(rw, rh, w, h, isKey, len, unitPx);
+        const pitch = computeFraming(inkExt.rw, inkExt.rh, w, h, isKey, len, unitPx);
         const [tiltX, tiltY] = pickTilt(wSeed + 97, aspect, isKey);
         const prevEnd = frames.length ? frames[frames.length - 1].endMs : 0;
         const isPhraseJump = li > 0 && ti === 0;
@@ -907,8 +966,8 @@
         const moveDur = frames.length && gap > 0 ? clamp(gap, 95, maxMove) : 0;
 
         frames.push({
-          cu: cx + randRange(wSeed + 127, -0.14, 0.14),
-          cv: cy + randRange(wSeed + 131, -0.12, 0.12),
+          cu: cx,
+          cv: cy,
           pitch,
           tx: tiltX,
           ty: tiltY,
@@ -1123,9 +1182,26 @@
     return canvas;
   }
 
+  function debugBoxes() {
+    return words.map((wd) => ({
+      id: wd.id,
+      lineIndex: wd.lineIndex,
+      text: wd.text,
+      cx: wd.cx,
+      cy: wd.cy,
+      rotRad: wd.rotRad,
+      w: wd.metrics.quadW,
+      h: wd.metrics.quadH,
+      inkW: wd.metrics.inkW,
+      inkH: wd.metrics.inkH,
+      corners: wordCorners(wd.cx, wd.cy, wd.metrics.quadW, wd.metrics.quadH, wd.rotRad),
+    }));
+  }
+
   window.VinylGridLyrics = {
     FONT,
     getFrame,
     rasterizeWord,
+    debugBoxes,
   };
 })();
