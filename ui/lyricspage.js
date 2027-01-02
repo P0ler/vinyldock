@@ -77,6 +77,21 @@
   }
   window.addEventListener("resize", () => mirrorFull().catch((error) => console.warn("fullscreen not read:", error)));
 
+  // Whether the themes that can are drawn over the desktop (themes.js).
+  const overlay = element("button", {
+    type: "button",
+    className: "lp-chip lp-overlay",
+    textContent: "Overlay",
+    title: "Float over the desktop",
+    hidden: true,
+  });
+  const markOverlay = () => overlay.setAttribute("aria-pressed", String(window.vdOverlay.allowed));
+  markOverlay();
+  overlay.addEventListener("click", () => {
+    window.vdOverlay.allowed = !window.vdOverlay.allowed;
+    markOverlay();
+  });
+
   const collapse = element("button", { type: "button", className: "lp-collapse", title: "Close lyrics" });
   collapse.setAttribute("aria-label", "Close lyrics");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -98,6 +113,7 @@
     element("h2", { textContent: "Lyrics" }),
     chips,
     romanize,
+    overlay,
     full,
     collapse,
   );
@@ -270,6 +286,7 @@
   function show() {
     view.dataset.choice = choice;
     view.classList.toggle("lp-theme", choice !== "classic");
+    overlay.hidden = !window.vdOverlay.themes.has(choice);
     for (const [id, button] of buttons) button.setAttribute("aria-pressed", String(id === choice));
     if (choice === "classic") {
       mirrorCover();

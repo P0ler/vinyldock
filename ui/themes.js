@@ -114,14 +114,21 @@
 
   // ---- The desktop ----
 
-  // These themes, while they show over the lyrics, are overlays: the window lies
-  // on the desktop under every other app and the page is see-through
+  // These themes, while they show over the lyrics, can be overlays, which the
+  // lyrics page switches on and off: the window lies on the desktop under every other app and the page is see-through
   // (set_overlay, wallpaper.rs). window.VinylOverlay says it is, so their scenes
   // paint no backdrop.
   const OVERLAYS = new Set(["constellation", "orbit"]);
+  const OVERLAY_KEY = "vinyldock:overlay";
+  let allowed = true;
+  try {
+    allowed = localStorage.getItem(OVERLAY_KEY) !== "off";
+  } catch {
+    // No storage: overlays stay on.
+  }
   let wanted = false;
   function place() {
-    const next = OVERLAYS.has(document.body.dataset.theme) && document.body.classList.contains("lp-over");
+    const next = allowed && OVERLAYS.has(document.body.dataset.theme) && document.body.classList.contains("lp-over");
     if (next === wanted) return;
     wanted = next;
     window.__TAURI__.core
@@ -135,6 +142,22 @@
       .catch((error) => console.warn("set_overlay failed:", error));
   }
   new MutationObserver(place).observe(document.body, { attributeFilter: ["class", "data-theme"] });
+
+  window.vdOverlay = {
+    themes: OVERLAYS,
+    get allowed() {
+      return allowed;
+    },
+    set allowed(on) {
+      allowed = on;
+      try {
+        localStorage.setItem(OVERLAY_KEY, on ? "on" : "off");
+      } catch {
+        // The choice just will not survive a restart.
+      }
+      place();
+    },
+  };
 
   function apply(change) {
     Object.assign(look, change);
