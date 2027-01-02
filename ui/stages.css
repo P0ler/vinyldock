@@ -42,9 +42,10 @@ body[data-theme="halo"] #lp .lp-head { transition: opacity 0.6s; }
 body.lp-away[data-theme="halo"] #lp .lp-head,
 body.lp-away[data-theme="halo"] #tb-buttons { opacity: 0 !important; }
 
-/* Halo's button between its two views, above the player bar. */
+/* Halo's button between its two views, above the player bar. Only over a theme:
+   the Classic page is lv-open without lp-over (lyricspage.js). */
 .vd-halo-view { display: none; }
-body.lv-open[data-theme="halo"] .vd-halo-view {
+body.lp-over[data-theme="halo"] .vd-halo-view {
   display: block;
   position: fixed;
   bottom: calc(var(--bar, 88px) + 12px);
@@ -61,4 +62,36 @@ body.lv-open[data-theme="halo"] .vd-halo-view {
   font: 600 0.75rem "Segoe UI Variable", "Segoe UI", sans-serif;
   transition: opacity 0.6s;
 }
-body.lp-away.lv-open[data-theme="halo"] .vd-halo-view { opacity: 0; pointer-events: none; }
+/* On the card it sits under the names. */
+body.lp-over[data-theme="halo"] .vd-halo-view.vd-halo-under { bottom: max(calc(var(--bar, 88px) + 12px), 27.5vh); }
+body.lp-away.lp-over[data-theme="halo"] .vd-halo-view { opacity: 0; pointer-events: none; }
+
+/* A clear button over Halo's picture: the whole window, or just the card. It
+   lies under the lyrics page, whose empty part lets the clicks through. */
+.vd-halo-art { display: none; }
+body.lp-over[data-theme="halo"] .vd-halo-art:not([hidden]) {
+  display: block;
+  position: fixed;
+  inset: 0 0 var(--bar, 88px);
+  z-index: 17;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: none;
+  cursor: pointer;
+}
+body.lp-over[data-theme="halo"] .vd-halo-art.vd-halo-card {
+  inset: 35.5vh auto auto 50%;
+  width: min(36vh, 80vw);
+  height: min(36vh, 80vw);
+  translate: -50% -50%;
+  border-radius: 7.5%;
+}
+body.lp-over[data-theme="halo"] .vd-halo-art:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+body[data-theme="halo"] #lp.lp-theme { pointer-events: none; }
+body[data-theme="halo"] #lp.lp-theme .lp-head { pointer-events: auto; }

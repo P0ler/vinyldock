@@ -79,13 +79,6 @@
     const x = Math.sin(n * 127.1) * 43758.5453;
     return x - Math.floor(x);
   };
-  const across = (length, [color, other]) => {
-    const along = ctx.createLinearGradient(0, 0, length, 0);
-    along.addColorStop(0, color);
-    along.addColorStop(0.5, other);
-    along.addColorStop(1, color);
-    return along;
-  };
   function fade(depth, color) {
     const fill = ctx.createLinearGradient(0, 0, 0, depth);
     fill.addColorStop(0, color);
@@ -248,6 +241,102 @@
     });
   }
 
+  // Halo: one arc of light, a bit over half of the way round, that runs along the
+  // window's edge with soft ends and nothing behind it. Its inner side swells and
+  // pinches like liquid. Angles are in degrees, counter-clockwise from 3 o'clock.
+  const ARC = 205;
+  const TURN = 148; // Degrees a second.
+  // Places along the arc, from its leading end: which colour (0 body, 1 tip), how solid.
+  const ARC_STOPS = [
+    [0, 1, 0], [8, 1, 0.25], [20, 1, 0.9], [32, 1, 1], [55, 0, 1],
+    [ARC - 55, 0, 1], [ARC - 30, 1, 1], [ARC - 18, 1, 0.85], [ARC - 7, 1, 0.25], [ARC, 1, 0], [360, 1, 0],
+  ];
+  // The glow, widest first: how far past the solid core, how solid. Stacked, they
+  // fall off evenly, in steps too small to see.
+  let shown = 0;
+  const GLOW = [3.8, 3.1, 2.5, 2, 1.55, 1.15, 0.8, 0.5, 0.25, 0.08].map((past) => {
+    const wanted = 0.72 * Math.exp(-1.1 * past);
+    const alpha = 1 - (1 - wanted) / (1 - shown);
+    shown = wanted;
+    return [past, alpha];
+  });
+  const RAD = Math.PI / 180;
+  let tail = 0; // Where the arc's trailing end is.
+  let flow = 0; // Seconds the light has moved for.
+  let pace = 0; // 0 standing still, 1 at full speed.
+
+  // How far from the centre the ray (c, s) meets the window inset by `d`, its
+  // corners rounded by `r`.
+  function reachOf(c, s, w, h, d, r) {
+    const [x, y] = [Math.abs(c), Math.abs(s)];
+    const [a, b] = [w / 2 - d, h / 2 - d];
+    const flat = Math.min(a / (x || 1e-9), b / (y || 1e-9));
+    if (flat * x <= a - r || flat * y <= b - r) return flat;
+    const along = x * (a - r) + y * (b - r);
+    return along + Math.sqrt(Math.max(0, along ** 2 - ((a - r) ** 2 + (b - r) ** 2 - r * r)));
+  }
+
+  // The angles to cast rays at, each with its cosine and sine: every degree, and
+  // closer together in the corners. Made once for each window size.
+  let cast = [];
+  let castSize = "";
+  function angles(w, h) {
+    if (castSize === `${w}x${h}`) return cast;
+    castSize = `${w}x${h}`;
+    const turns = Array.from({ length: 360 }, (_, i) => i);
+    const corner = Math.atan2(h, w) / RAD;
+    for (const middle of [corner, 180 - corner, 180 + corner, 360 - corner]) {
+      for (let off = -3; off <= 3; off += 0.15) turns.push(middle + off);
+    }
+    cast = turns.sort((a, b) => a - b).map((turn) => [turn, Math.cos(turn * RAD), -Math.sin(turn * RAD)]);
+    return cast;
+  }
+
+  function arc(w, h, now, [body, tip]) {
+    const dt = Math.min((now - before) / 1000, 0.1);
+    before = now;
+    pace += ((heard.some((level) => level > 0) ? 1 : 0) - pace) * (1 - Math.exp(-dt / 0.2));
+    flow += dt * pace;
+    tail = (tail + TURN * dt * pace) % 360;
+    const bass = Math.min(1, (levels[0] + levels[1] + levels[2] + levels[3]) / 4);
+
+    const tint = ctx.createConicGradient(-(tail + ARC) * RAD, w / 2, h / 2);
+    // Read back, any colour is #rrggbb, ready for an alpha. Fading to
+    // "transparent" would grey the ends.
+    const solid = [body, tip].map((color) => {
+      ctx.fillStyle = color;
+      return ctx.fillStyle;
+    });
+    for (const [place, which, alpha] of ARC_STOPS) {
+      tint.addColorStop(place / 360, solid[which] + Math.round(alpha * 255).toString(16).padStart(2, "0"));
+    }
+
+    const rays = angles(w, h).map(([turn, x, y]) => {
+      const place = ((turn - tail + 360) % 360) * RAD;
+      const wave = 0.5 + 0.36 * Math.sin(place * 3.6 + flow * 0.9) + 0.24 * Math.sin(place * 2.1 - flow * 0.6 + 1.7);
+      const t = (wave + 0.1) / 1.2; // 0 to 1, then eased so it levels off without a crease.
+      const core = h * (0.0035 + (0.0085 + 0.0035 * bass) * t * t * (3 - 2 * t));
+      return [x, y, core];
+    });
+    // All between the window's edge and a loop cast as rays from the centre, which
+    // cannot cross itself in the corners.
+    const band = (past, alpha) => {
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      rays.forEach(([x, y, core], i) => {
+        const inset = core + past * (h * 0.003 + 0.32 * core);
+        const reach = reachOf(x, y, w, h, inset, h * (y < 0 ? 0.02 : 0.006));
+        ctx[i ? "lineTo" : "moveTo"](w / 2 + x * reach, h / 2 + y * reach);
+      });
+      ctx.closePath();
+      ctx.globalAlpha = alpha;
+      ctx.fill("evenodd");
+    };
+    ctx.fillStyle = tint;
+    for (const [past, alpha] of GLOW) band(past, alpha * (0.8 + 0.2 * bass));
+    band(0, 1);
+  }
+
   const EDGES = {
     // Cinematic Glass: slow curtains of light, like an aurora.
     cinema(length, depth, time, colors, seed) {
@@ -279,22 +368,6 @@
         ctx.fill();
       }
     },
-    // Halo: a lit frame in the colour of its stage (halo.js) that swells with the bass.
-    halo(length, depth, time, colors) {
-      const [color, other] = window.VinylStage ?? colors;
-      const bass = (at(0.5) + at(0.42) + at(0.58)) / 3;
-      const reach = depth * (0.18 + bass * 0.45);
-      ctx.globalAlpha = 0.45 + bass * 0.45;
-      // Fade to the same colour, clear: fading to "transparent" greys a canvas glow.
-      const glow = ctx.createLinearGradient(0, 0, 0, reach);
-      glow.addColorStop(0, other);
-      glow.addColorStop(1, other.startsWith("#") ? `${other}00` : other.replace(")", " / 0)"));
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, length, reach);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = across(length, [other, color]);
-      ctx.fillRect(0, 0, length, 3 + bass * 4);
-    },
     // Kinetic Stage, Luna and Rainy Night keep the screen's edge clean.
     kinetic() {},
     luna() {},
@@ -304,7 +377,14 @@
 
   function draw(now) {
     frame = 0;
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const theme = document.body.dataset.theme;
+    // About 60 frames a second is enough for Halo's arc on a faster screen.
+    if (theme === "halo" && now - before < 15) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
+    // Halo's stacked glow is soft, and costs too much at the full size of a 4K screen.
+    const scale = Math.min(window.devicePixelRatio || 1, theme === "halo" ? 1 : 2);
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
@@ -322,8 +402,9 @@
     }
     const depth = Math.min(w, h) * 0.1;
     const time = now / 1000;
-    const edge = EDGES[document.body.dataset.theme];
-    if (!edge) {
+    const edge = EDGES[theme];
+    if (theme === "halo") arc(w, h, now, window.VinylStage ?? window.VinylAccent);
+    else if (!edge) {
       smooth(now);
       liquid(w, h, depth, time, window.VinylAccent);
     }
@@ -340,7 +421,7 @@
     // sound is listened for. Redrawing at every refresh costs a lot.
     if (heard.some((level) => level > 0) || levels.some((level) => level > 0.004)) {
       frame = requestAnimationFrame(draw);
-    } else if (!edge) {
+    } else if (!edge && theme !== "halo") {
       clearTimeout(rest);
       rest = setTimeout(wake, 50);
     } else {
