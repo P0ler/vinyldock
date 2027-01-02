@@ -13,6 +13,7 @@
         "label": "main",
         "title": "vinyldock",
         "decorations": false,
+        "transparent": true,
         "width": 1200,
         "height": 780,
         "minWidth": 900,

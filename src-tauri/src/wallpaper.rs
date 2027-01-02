@@ -21,7 +21,7 @@ use tauri::Manager;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, RedrawWindow, ScreenToClient, MONITORINFO,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, RedrawWindow, ScreenToClient, MONITORINFO,
     MONITOR_DEFAULTTOPRIMARY, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -46,6 +46,90 @@ struct Saved {
     visible: bool,
     minimized: bool,
     maximized: bool,
+}
+
+/// What the window was before it became an overlay.
+#[derive(Clone, Copy)]
+struct Before {
+    position: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    maximized: bool,
+    fullscreen: bool,
+}
+
+static OVERLAY: Mutex<Option<Before>> = Mutex::new(None);
+
+/// Overlay mode: the window fills the screen above the taskbar and stays under
+/// every other window. The page draws nothing behind its overlay, so the
+/// wallpaper shows through, and unlike wallpaper mode it still takes clicks.
+#[tauri::command]
+pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("main window is missing")?;
+    let text = |e: tauri::Error| e.to_string();
+    let current = *OVERLAY.lock().unwrap_or_else(|e| e.into_inner());
+
+    if !enabled {
+        let Some(old) = current else { return Ok(()) };
+        *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        window.set_always_on_bottom(false).map_err(text)?;
+        window.set_resizable(true).map_err(text)?;
+        window.set_shadow(true).map_err(text)?;
+        window.set_size(old.size).map_err(text)?;
+        window.set_position(old.position).map_err(text)?;
+        if old.maximized {
+            window.maximize().map_err(text)?;
+        }
+        if old.fullscreen {
+            window.set_fullscreen(true).map_err(text)?;
+        }
+        return Ok(());
+    }
+
+    if current.is_some() || is_active() {
+        return Ok(());
+    }
+    let fullscreen = window.is_fullscreen().map_err(text)?;
+    let maximized = window.is_maximized().map_err(text)?;
+    if fullscreen {
+        window.set_fullscreen(false).map_err(text)?;
+    }
+    if maximized {
+        window.unmaximize().map_err(text)?;
+    }
+    let old = Before {
+        position: window.outer_position().map_err(text)?,
+        size: window.inner_size().map_err(text)?,
+        maximized,
+        fullscreen,
+    };
+
+    // The screen the window is on, without the taskbar.
+    let hwnd = HWND(window.hwnd().map_err(text)?.0);
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY) };
+    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return Err("the screen was not found".into());
+    }
+    let area = info.rcWork;
+
+    *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(old);
+    window.set_shadow(false).map_err(text)?;
+    window.set_resizable(false).map_err(text)?;
+    window
+        .set_position(tauri::PhysicalPosition::new(area.left, area.top))
+        .map_err(text)?;
+    window
+        .set_size(tauri::PhysicalSize::new(
+            (area.right - area.left) as u32,
+            (area.bottom - area.top) as u32,
+        ))
+        .map_err(text)?;
+    window.set_always_on_bottom(true).map_err(text)
 }
 
 /// Never held across a Win32 call: those can call back into the app.
@@ -111,6 +195,7 @@ pub fn set_wallpaper(app: tauri::AppHandle, enabled: bool) -> Result<(), String>
         store(None);
     }
 
+    set_overlay(app.clone(), false)?;
     let target = find_target()?;
 
     let mut placement = WINDOWPLACEMENT {

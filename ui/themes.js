@@ -56,8 +56,7 @@
   const lines = (d, stroke, width, more = "") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" ${more}/>`;
   const fill = (color) => `<rect width="160" height="90" fill="${color}"/>`;
   const PREVIEWS = {
-    orbit: fill("#020204") + `<circle cx="96" cy="97" r="94" fill="#1b2230"/><circle cx="104" cy="109" r="98" fill="#020204"/>` +
-      lines("M14 50A94 94 0 0 1 128 9", "#e8eaee", 2.5) + `<circle cx="80" cy="47" r="19" fill="none" stroke="#ffe9be" stroke-width="10" stroke-dasharray="1.6 1.72"/>` +
+    orbit: fill("#020204") + lines("M14 50A94 94 0 0 1 128 9", "#e8eaee", 2.5) + `<circle cx="80" cy="47" r="19" fill="none" stroke="#ffe9be" stroke-width="10" stroke-dasharray="1.6 1.72"/>` +
       `<circle cx="80" cy="47" r="14" fill="#d5150f"/>` + lines("M140 9h12", "#ffffffaa", 4),
     halo: fill("#d5150f") + lines("M-4 36h0M164 36h0", "#b98ad0aa", 26) + `<path d="M50 38Q78 8 112 38Q80 58 50 38Z" fill="#cfeaf0"/>` +
       lines("M81 35h0", "#15303a", 17) + lines("M81 35h0", "#cfeaf0", 6) + `<path d="M0 56H160V90H0Z" fill="#0006"/>` +
