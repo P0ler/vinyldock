@@ -38,9 +38,9 @@ body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data
 }
 
 /* Left alone, the header goes too, leaving only the picture. */
-body:is([data-theme="halo"], [data-theme="orbit"]) #lp .lp-head { transition: opacity 0.6s; }
-body.lp-away:is([data-theme="halo"], [data-theme="orbit"]) #lp .lp-head,
-body.lp-away:is([data-theme="halo"], [data-theme="orbit"]) #tb-buttons { opacity: 0 !important; }
+body:is([data-theme="halo"], [data-theme="orbit"], [data-theme="blueprint"]) #lp .lp-head { transition: opacity 0.6s; }
+body.lp-away:is([data-theme="halo"], [data-theme="orbit"], [data-theme="blueprint"]) #lp .lp-head,
+body.lp-away:is([data-theme="halo"], [data-theme="orbit"], [data-theme="blueprint"]) #tb-buttons { opacity: 0 !important; }
 
 /* Halo's button between its two views, above the player bar. Only over a theme:
    the Classic page is lv-open without lp-over (lyricspage.js). */

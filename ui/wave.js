@@ -16,7 +16,7 @@
   let rest = 0; // The timer that listens while nothing is heard.
 
   // Themes with a bare edge, and the library's pages, have no wave to draw.
-  const BARE = new Set(["kinetic", "luna", "rainy", "orbit"]);
+  const BARE = new Set(["kinetic", "luna", "rainy", "orbit", "blueprint"]);
   const wanted = () =>
     !document.hidden && !reduced.matches && !BARE.has(document.body.dataset.theme) && !window.VinylCovered?.();
 

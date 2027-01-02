@@ -15,6 +15,7 @@
     ["rainy", "Rainy Night"],
     ["halo", "Halo"],
     ["orbit", "Orbit"],
+    ["blueprint", "Blueprint"],
   ];
   const CHOICES = [["classic", "Classic"], ...THEMES];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

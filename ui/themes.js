@@ -8,9 +8,10 @@
     ["rainy", "Rainy Night"],
     ["halo", "Halo"],
     ["orbit", "Orbit"],
+    ["blueprint", "Blueprint"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["kinetic", "constellation", "luna", "rainy", "halo", "orbit"]);
+  const SMOOTH = new Set(["kinetic", "constellation", "luna", "rainy", "halo", "orbit", "blueprint"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -69,6 +70,14 @@
       lines("M26 62h0M58 34h0M96 56h0M134 26h0", "#fff", 5) + lines("M42 22h20M102 70h22", "#fff", 6),
     kinetic: fill("#5a2c14") + lines("M42 50h70", "#f26a1b", 22, 'transform="translate(-4 4)"') + lines("M42 50h70", "#f6f4f1", 22) +
       lines("M60 24h30", "#8a3f1c", 11),
+    blueprint: fill("#09080b") +
+      `<circle cx="62" cy="52" r="46" fill="#8f1337" opacity="0.55"/>` +
+      `<circle cx="94" cy="36" r="32" fill="#c99442" opacity="0.45"/>` +
+      `<text x="80" y="76" text-anchor="middle" font-family="sans-serif" font-size="38" font-weight="500" fill="none" stroke="#ffffff14" stroke-width="1">TITLE</text>` +
+      `<text x="80" y="42" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="600" fill="#ffffff90" stroke="#ffffff" stroke-width="1">WORD</text>` +
+      lines("M32 62h42", "#ffffff26", 8) +
+      `<rect x="54" y="77" width="9" height="9" rx="2" fill="#ffffff55"/>` +
+      lines("M67 82h20", "#ffffffe6", 2.5) + lines("M89 82h17", "#ffffff38", 2.5),
   };
 
   function card([id, label]) {
