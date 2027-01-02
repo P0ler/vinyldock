@@ -101,3 +101,6 @@ body[data-theme="halo"] #lp.lp-theme .lp-head { pointer-events: auto; }
 html.vd-overlay,
 html.vd-overlay body[data-theme] { background: transparent; }
 html.vd-overlay :is(#tb-drag, #tb-buttons button[aria-label="Maximize"]) { display: none; }
+/* Over the desktop Halo's cover is always the card, with the button under it. */
+html.vd-overlay body.lp-over[data-theme="halo"] .vd-halo-art { display: none; }
+html.vd-overlay body.lp-over[data-theme="halo"] .vd-halo-view { bottom: max(calc(var(--bar, 88px) + 12px), 27.5vh); }

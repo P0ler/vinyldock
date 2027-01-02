@@ -129,21 +129,24 @@
   // ---- Backdrop ----
 
   function backdrop(ctx, w, h, time, kick) {
-    ctx.fillStyle = "#0b0807";
-    ctx.fillRect(0, 0, w, h);
-    const art = document.getElementById("art");
-    if (art && !art.hidden && art.complete && art.naturalWidth) {
-      const zoom = 1.03 + 0.02 * Math.sin(time * 0.3) + kick * 0.018;
-      const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
-      const dw = art.naturalWidth * scale;
-      const dh = art.naturalHeight * scale;
-      ctx.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    // As an overlay (themes.js) only the flecks lie over the desktop.
+    if (!window.VinylOverlay) {
+      ctx.fillStyle = "#0b0807";
+      ctx.fillRect(0, 0, w, h);
+      const art = document.getElementById("art");
+      if (art && !art.hidden && art.complete && art.naturalWidth) {
+        const zoom = 1.03 + 0.02 * Math.sin(time * 0.3) + kick * 0.018;
+        const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
+        const dw = art.naturalWidth * scale;
+        const dh = art.naturalHeight * scale;
+        ctx.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      }
+      const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.68);
+      shade.addColorStop(0, "rgba(0,0,0,0.22)");
+      shade.addColorStop(1, "rgba(0,0,0,0.72)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
     }
-    const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.68);
-    shade.addColorStop(0, "rgba(0,0,0,0.22)");
-    shade.addColorStop(1, "rgba(0,0,0,0.72)");
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, w, h);
     // Short bright flecks drifting across.
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 1.5;

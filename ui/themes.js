@@ -118,7 +118,7 @@
   // lyrics page switches on and off: the window lies on the desktop under every other app and the page is see-through
   // (set_overlay, wallpaper.rs). window.VinylOverlay says it is, so their scenes
   // paint no backdrop.
-  const OVERLAYS = new Set(["constellation", "orbit"]);
+  const OVERLAYS = new Set(["constellation", "kinetic", "halo", "orbit"]);
   const OVERLAY_KEY = "vinyldock:overlay";
   let allowed = true;
   try {

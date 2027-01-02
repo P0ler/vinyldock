@@ -445,8 +445,8 @@
     ctx.save();
     ctx.textAlign = "center";
     ctx.fillStyle = "#fff";
-    if (baked.shade?.bright && p > 0) {
-      ctx.shadowColor = `rgb(0 0 0 / ${0.45 * p})`;
+    if (window.VinylOverlay || (baked.shade?.bright && p > 0)) {
+      ctx.shadowColor = `rgb(0 0 0 / ${window.VinylOverlay ? 0.8 : 0.45 * p})`;
       ctx.shadowBlur = 8 * ctx.getTransform().a;
       ctx.shadowOffsetY = ctx.getTransform().a;
     }
@@ -501,12 +501,17 @@
 
   function halo(ctx, w, h) {
     follow();
-    ctx.fillStyle = BLACK;
-    ctx.fillRect(0, 0, w, h);
+    // As an overlay (themes.js) the desktop is the background, and the cover stays
+    // a card: at full size it would hide it.
+    const over = window.VinylOverlay;
+    if (!over) {
+      ctx.fillStyle = BLACK;
+      ctx.fillRect(0, 0, w, h);
+    }
     const shown = coverAlpha.now();
     if (shown > 0) {
       bake(w, h, ctx.getTransform().a);
-      const p = cover ? size.now() : 0; // Without a cover there is only the empty card.
+      const p = cover && !over ? size.now() : 0; // Without a cover there is only the empty card.
       pictures(ctx, w, h, p, shown);
       names(ctx, w, p, shown);
     }
