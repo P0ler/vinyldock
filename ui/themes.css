@@ -1,5 +1,13 @@
 /* Theme styles. Load after style.css. */
 
+@font-face {
+  font-family: "Montserrat";
+  src: url("fonts/Montserrat.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ---- Layers and picker ---- */
 
 #vd-scene {

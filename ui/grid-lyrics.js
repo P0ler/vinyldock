@@ -180,38 +180,53 @@
   // ---- Font Readiness ----
 
   const FONT_CHECK = '800 32px "Montserrat"';
-  let fontChecked = false;
+  let fontReady = false;
+  let fontFailed = false;
   let fontWatching = false;
 
+  function onFontLoaded() {
+    if (fontReady) return;
+    fontReady = true;
+    fontFailed = false;
+    invalidateWorld();
+    redraw();
+  }
+
+  function onFontUnavailable() {
+    if (fontReady || fontFailed) return;
+    fontFailed = true;
+    redraw();
+  }
+
   function ensureFont() {
-    if (fontChecked) return;
+    if (fontReady) return true;
     if (!document.fonts) {
-      fontChecked = true;
-      return;
+      fontReady = true;
+      return true;
     }
     if (document.fonts.check(FONT_CHECK)) {
-      fontChecked = true;
-      return;
+      fontReady = true;
+      return true;
     }
     if (!fontWatching) {
       fontWatching = true;
-      // Check local installed Montserrat without triggering any network request.
-      const hasFace = [...document.fonts].some((f) => f.family.replace(/['"]/g, "").toLowerCase() === "montserrat");
-      if (!hasFace) {
-        fontChecked = true;
-        return;
-      }
+      document.fonts.addEventListener("loadingdone", () => {
+        if (!fontReady && document.fonts.check(FONT_CHECK)) {
+          onFontLoaded();
+        }
+      });
       document.fonts.load(FONT_CHECK).then(
-        () => {
-          fontChecked = true;
-          invalidateWorld();
-          redraw();
+        (loaded) => {
+          if ((loaded && loaded.length > 0) || document.fonts.check(FONT_CHECK)) {
+            onFontLoaded();
+          } else {
+            onFontUnavailable();
+          }
         },
-        () => {
-          fontChecked = true;
-        },
+        onFontUnavailable,
       );
     }
+    return fontFailed;
   }
 
   // ---- State ----
@@ -911,7 +926,7 @@
   }
 
   function ensureWorld(w, h) {
-    ensureFont();
+    if (!ensureFont()) return false;
     const lines = timeline.length
       ? timeline
       : activeLine?.text
@@ -925,7 +940,7 @@
 
     const bucketW = Math.round(w / 16);
     const bucketH = Math.round(h / 16);
-    const nextKey = `${songKey}|${bucketW}x${bucketH}|${lines.length}|${lines[0].timeMs}|${lines[0].text}|${fontChecked ? 1 : 0}`;
+    const nextKey = `${songKey}|${bucketW}x${bucketH}|${lines.length}|${lines[0].timeMs}|${lines[0].text}|${fontReady ? 1 : 0}`;
     if (nextKey !== worldKey) {
       worldKey = nextKey;
       buildWorld(lines, w, h);
