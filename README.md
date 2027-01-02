@@ -31,7 +31,7 @@ Built with Rust and Tauri.
 
 | Your computer | File in the [latest release](https://github.com/P0ler/vinyldock/releases/latest) | First run |
 |---|---|---|
-| Windows 10 or 11 | `vinyldock_1.0.0_x64-setup.exe` (installs, updates itself) or `vinyldock.exe` | Choose **More info**, then **Run anyway** |
+| Windows 10 or 11 | `vinyldock_2.0.0_x64-setup.exe` (installs, updates itself) or `vinyldock.exe` | Choose **More info**, then **Run anyway** |
 
 ## Contents
 
@@ -97,7 +97,7 @@ GPU percentages move with the card's clock speed, so read them as a rough guide.
 2. Run it; there is nothing to install.
 3. The file is not code-signed, so Windows SmartScreen may ask you to choose **More info**, then **Run anyway**.
 
-Or take `vinyldock_1.0.0_x64-setup.exe` from the same page: it installs vinyldock for your user, adds it to the Start menu and keeps it up to date. A new version downloads when the app starts and installs if no music is playing. The single `vinyldock.exe` does not update itself.
+Or take `vinyldock_2.0.0_x64-setup.exe` from the same page: it installs vinyldock for your user, adds it to the Start menu and keeps it up to date. A new version downloads when the app starts and installs if no music is playing. The single `vinyldock.exe` does not update itself.
 
 Google sign-in is built into the release, but works only for accounts its owner has allowed while the Google project is in testing.
 
