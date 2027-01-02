@@ -16,6 +16,7 @@
   const TICKER_LOOKAHEAD_MS = 210;
   const TICKER_FOLLOW_TAU = 175;
   const HOLD_AFTER_END_MS = 3200;
+  const TRACK_DRIFT_MS = 900;
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (v, lo = 0, hi = 1) => Math.min(Math.max(v, lo), hi);
@@ -253,23 +254,44 @@
 
   window.addEventListener("vinyldock:track", ({ detail }) => {
     const nextKey = detail?.title ? `${detail.title}|${detail.artist ?? ""}` : "";
+    const now = performance.now();
+    const hasPos = typeof detail?.positionMs === "number" && Number.isFinite(detail.positionMs);
+    const nextPos = hasPos ? Math.max(0, detail.positionMs) : 0;
+    const nextPlaying = Boolean(detail?.playing);
+
     if (nextKey !== songKey) {
       songKey = nextKey;
       songSeed = hashText(songKey || "blueprint");
       activeLine = null;
       activeIndex = -1;
+      fallbackKey = "";
+      fallbackNode = null;
       camInitialized = false;
       camTargetLine = -1;
       tickerPanLine = -1;
-      if (!nextKey) setTimeline(null);
-      else invalidateWorld();
-    }
-    if (detail) {
-      const now = performance.now();
-      clockMs = liveMs(now);
+      activeGlowX = 0.5;
+      activeGlowY = 0.45;
+      setTimeline(null);
+      clockMs = nextPos;
       clockAt = now;
-      playing = Boolean(detail.playing);
+      playing = nextPlaying;
       if (reduced.matches) redraw();
+      return;
+    }
+
+    if (detail) {
+      const currentMs = liveMs(now);
+      const off = hasPos ? nextPos - currentMs : 0;
+      const resync = hasPos && (!activeLine || Math.abs(off) > TRACK_DRIFT_MS);
+      clockMs = resync ? nextPos : currentMs;
+      clockAt = now;
+      playing = nextPlaying;
+      if (resync && timeline.length) activeIndex = resolveCurrentIndex(clockMs);
+      if (reduced.matches && resync) redraw();
+    } else {
+      clockMs = 0;
+      clockAt = now;
+      playing = false;
     }
   });
 
@@ -279,8 +301,9 @@
       activeLine = null;
       if (playing && timeline.length) {
         const ms = liveMs(now);
+        const first = timeline[0];
         const last = timeline[timeline.length - 1];
-        if (ms > last.endMs + HOLD_AFTER_END_MS) activeIndex = -1;
+        if (ms < first.timeMs || ms > last.endMs + HOLD_AFTER_END_MS) activeIndex = -1;
       } else {
         activeIndex = -1;
       }
@@ -331,43 +354,131 @@
     return raw.toLowerCase().replace(/’/g, "'").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
   }
 
+  function normForMatch(str) {
+    return String(str ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+  }
+
+  function hasWordTimings(line) {
+    return Array.isArray(line?.words)
+      && line.words.some((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs));
+  }
+
   function applyWordTimings(tokens, line) {
-    const timed = line.words?.length ? line.words : null;
-    const totalChars = Math.max(tokens.reduce((s, t) => s + t.raw.length, 0), 1);
+    const timed = Array.isArray(line.words)
+      ? line.words.filter((w) => w && typeof w.text === "string" && typeof w.timeMs === "number" && Number.isFinite(w.timeMs))
+      : [];
     const lineDur = Math.max(line.endMs - line.timeMs, 350);
 
-    if (timed) {
-      const sizes = timed.map((w) => Math.max(w.text.replace(/\s+/g, "").length, 1));
-      const timedTotal = sizes.reduce((s, n) => s + n, 0);
-      const scale = timedTotal / totalChars;
+    if (timed.length) {
+      const tNorms = tokens.map((t) => normForMatch(t.raw));
+      const wNorms = timed.map((w) => normForMatch(w.text));
+      const tStream = tNorms.join("");
+      const wStream = wNorms.join("");
+
+      const wStarts = [];
+      const wLens = [];
+      let wCursor = 0;
+      for (let i = 0; i < wNorms.length; i += 1) {
+        wStarts.push(wCursor);
+        const len = wNorms[i].length;
+        wLens.push(len);
+        wCursor += len;
+      }
+
+      const timeAtOffset = (pos) => {
+        let idx = 0;
+        for (let i = 0; i < wLens.length; i += 1) {
+          if (wLens[i] === 0) continue;
+          idx = i;
+          if (pos < wStarts[i] + wLens[i]) break;
+        }
+        const off = Math.max(0, pos - wStarts[idx]);
+        if (off === 0 || wLens[idx] === 0) return timed[idx].timeMs;
+        const until = timed[idx + 1]?.timeMs ?? line.endMs;
+        const frac = clamp(off / wLens[idx]);
+        return timed[idx].timeMs + frac * clamp(until - timed[idx].timeMs, 0, 700);
+      };
+
+      // 1. Exact normalized stream match (handles punctuation, hyphens, apostrophes,
+      //    diacritics/romanized accents, and split/merged tokens with exact word starts).
+      if (tStream.length > 0 && tStream === wStream) {
+        let tCursor = 0;
+        let prevAt = null;
+        return tokens.map((tok, i) => {
+          const len = tNorms[i].length;
+          const rawAt = len > 0 ? timeAtOffset(tCursor) : (prevAt ?? timeAtOffset(0));
+          const at = prevAt === null ? rawAt : Math.max(rawAt, prevAt);
+          prevAt = at;
+          tCursor += len;
+          return { ...tok, at };
+        });
+      }
+
+      // 2. Exact non-empty word-count match (handles romanized text or minor
+      //    spelling differences where word order/count matches 1-to-1).
+      const activeTokenIndices = [];
+      for (let i = 0; i < tokens.length; i += 1) {
+        if (tNorms[i].length > 0) activeTokenIndices.push(i);
+      }
+      const activeTimed = [];
+      for (let i = 0; i < timed.length; i += 1) {
+        if (wLens[i] > 0) activeTimed.push(timed[i]);
+      }
+      if (activeTokenIndices.length > 0 && activeTokenIndices.length === activeTimed.length) {
+        const slotMap = new Map();
+        for (let k = 0; k < activeTokenIndices.length; k += 1) {
+          slotMap.set(activeTokenIndices[k], activeTimed[k].timeMs);
+        }
+        let prevAt = null;
+        return tokens.map((tok, i) => {
+          const rawAt = slotMap.has(i) ? slotMap.get(i) : (prevAt ?? activeTimed[0].timeMs);
+          const at = prevAt === null ? rawAt : Math.max(rawAt, prevAt);
+          prevAt = at;
+          return { ...tok, at };
+        });
+      }
+
+      // 3. Fallback: normalized character-length proportional alignment.
+      const tSizes = tNorms.map((s) => s.length);
+      const totalNormChars = Math.max(tSizes.reduce((s, n) => s + n, 0), 1);
+      const timedNormSizes = wLens.map((n) => Math.max(n, 1));
+      const timedTotal = Math.max(timedNormSizes.reduce((s, n) => s + n, 0), 1);
+      const scale = timedTotal / totalNormChars;
       let chars = 0;
-      let prevAt = line.timeMs;
+      let prevAt = null;
       return tokens.map((tok, i) => {
+        if (tSizes[i] === 0) {
+          const at = prevAt ?? timed[0].timeMs;
+          prevAt = at;
+          return { ...tok, at };
+        }
         let rem = chars * scale + 1e-6;
         let idx = 0;
-        while (idx < timed.length - 1 && rem >= sizes[idx]) {
-          rem -= sizes[idx];
+        while (idx < timed.length - 1 && rem >= timedNormSizes[idx]) {
+          rem -= timedNormSizes[idx];
           idx += 1;
         }
         const until = timed[idx + 1]?.timeMs ?? line.endMs;
-        const frac = clamp(rem / Math.max(sizes[idx], 1));
+        const frac = clamp(rem / timedNormSizes[idx]);
         const rawAt = timed[idx].timeMs + frac * clamp(until - timed[idx].timeMs, 0, 700);
-        const at = i === 0 ? Math.min(rawAt, line.timeMs + 40) : Math.max(rawAt, prevAt);
+        const at = prevAt === null ? rawAt : Math.max(rawAt, prevAt);
         prevAt = at;
-        chars += tok.raw.length;
+        chars += tSizes[i];
         return { ...tok, at };
       });
     }
 
-    // Line-level only: distribute smoothly across the spoken span.
-    const ideal = totalChars * 95 + tokens.length * 60;
-    const span = clamp(ideal, Math.min(lineDur * 0.55, 1100), lineDur * 0.88);
-    let acc = 0;
-    return tokens.map((tok) => {
-      const at = line.timeMs + (acc / totalChars) * span;
-      acc += tok.raw.length;
-      return { ...tok, at };
-    });
+    // Line-level only: bring the whole line in at its timestamp with a short
+    // per-word stagger (~60 ms/word), all words fully visible within 500 ms.
+    const n = tokens.length;
+    const maxStartSpan = Math.max(0, Math.min(500 - WORD_FADE_MS, lineDur * 0.5));
+    const step = n > 1 ? Math.min(60, maxStartSpan / (n - 1)) : 0;
+    return tokens.map((tok, i) => ({ ...tok, at: line.timeMs + i * step }));
   }
 
   // ---- Layout Choosing ----
@@ -387,7 +498,7 @@
     return { width: Math.max(m.width, 1), ascent, descent };
   }
 
-  function pickLayout(index, tokens, prevLayout) {
+  function pickLayout(index, tokens, prevLayout, allowTicker = true) {
     const count = tokens.length;
     const joined = tokens.map((t) => t.raw).join(" ");
     const hasParens = /[()]/.test(joined);
@@ -396,19 +507,23 @@
 
     if (count <= 2) return prevLayout === "editorial" ? "centered" : "editorial";
     if (count === 3) {
-      const opts = ["ticker", "justified", "editorial"].filter((l) => l !== prevLayout);
+      const base = allowTicker ? ["ticker", "justified", "editorial"] : ["justified", "editorial", "centered"];
+      const opts = base.filter((l) => l !== prevLayout);
       return opts[r % opts.length];
     }
-    if (count >= 12) return prevLayout === "centered" ? "ticker" : "centered";
+    if (count >= 12) {
+      if (allowTicker) return prevLayout === "centered" ? "ticker" : "centered";
+      return prevLayout === "centered" ? "justified" : "centered";
+    }
 
     // Mirror the reference reel's natural mix: justified stack, centred stack,
-    // editorial hero block, and panning ticker row.
+    // editorial hero block, and panning ticker row (only when word-timed).
     const pool = hasParens
       ? ["centered", "justified", "ticker", "editorial"]
       : hasLongWord
         ? ["editorial", "ticker", "justified", "centered"]
         : ["justified", "centered", "ticker", "editorial"];
-    const filtered = pool.filter((l) => l !== prevLayout);
+    const filtered = pool.filter((l) => l !== prevLayout && (allowTicker || l !== "ticker"));
     return filtered[r % filtered.length];
   }
 
@@ -877,9 +992,10 @@
   // ---- Build Full 2D World Layout ----
 
   function buildLineLayout(line, index, prevLayout, w, h) {
+    const wordTimed = hasWordTimings(line);
     const tokens = applyWordTimings(tokenize(line.text), line);
     if (!tokens.length) return null;
-    const kind = pickLayout(index, tokens, prevLayout);
+    const kind = pickLayout(index, tokens, prevLayout, wordTimed);
     if (kind === "justified") return buildJustified(tokens, w, h);
     if (kind === "centered") return buildCentered(tokens, w, h);
     if (kind === "editorial") return buildEditorial(tokens, w, h);
