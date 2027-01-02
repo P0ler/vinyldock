@@ -320,39 +320,60 @@
 
   function drawTitleWatermark(ctx, w, h) {
     if (!trackTitle || !isOutfitLoaded()) return;
+    // Reserve space for the bottom player (#bp-player in blueprint-player.css
+    // or #vd-bar in dock.css, whichever is taller) plus a clear gap.
+    const bpPlayerH = clamp(h * 0.03, 18, 30) + clamp(h * 0.076, 64, 80);
+    const playerReserve = Math.max(88, bpPlayerH);
+    const bottomGap = clamp(h * 0.04, 24, 52);
+    const maxTitleBottom = h - playerReserve - bottomGap;
+    const topMargin = Math.min(clamp(h * 0.06, 16, 48), maxTitleBottom * 0.25);
+    const maxTitleH = maxTitleBottom - topMargin;
+    if (maxTitleH < 24) return;
+
     const text = trackTitle.toUpperCase();
     const { a, b } = ctx.getTransform();
     const dpr = clamp(Math.hypot(a, b) || 1, 0.5, 2.5);
     const key = `${text}\0${Math.round(w)}x${Math.round(h)}\0${dpr.toFixed(2)}`;
 
     if (titleCacheKey !== key || !titleCache) {
-      // Screen-fixed giant outlined song title across the lower third (baseline ~0.925 H).
-      const capTarget = h * 0.30;
+      // Screen-fixed giant outlined song title sitting wholly above the player.
+      const capTarget = Math.min(h * 0.28, maxTitleH * 0.72);
       let fontSize = capTarget / 0.71;
       const trackEm = 0.06;
+      const lineWidth = clamp((h / 900) * 1.75, 1.3, 2.6);
+
+      const measure = (size) => {
+        titleCtx.font = `500 ${size}px ${TITLE_FONT}`;
+        titleCtx.letterSpacing = `${(trackEm * size).toFixed(2)}px`;
+        titleCtx.textAlign = "center";
+        titleCtx.textBaseline = "alphabetic";
+        return titleCtx.measureText(text);
+      };
 
       titleCtx.save();
       titleCtx.setTransform(1, 0, 0, 1, 0, 0);
-      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
-      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
-      const measured = Math.max(titleCtx.measureText(text).width, 1);
+      let m = measure(fontSize);
+      const measured = Math.max(m.width, 1);
       // Keep it slightly wider than the window (~1.22 W) so outer letters kiss/crop cleanly
-      // while keeping the title recognizable across the lower third.
+      // while keeping the title recognizable above the player.
       if (measured > w * 1.38) fontSize *= (w * 1.24) / measured;
       else if (measured < w * 0.9 && text.length >= 4) fontSize = Math.min(fontSize * ((w * 1.18) / measured), h * 0.44);
 
-      const lineWidth = clamp((h / 900) * 1.75, 1.3, 2.6);
-      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
-      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
-      titleCtx.textAlign = "center";
-      titleCtx.textBaseline = "alphabetic";
-      const m = titleCtx.measureText(text);
+      m = measure(fontSize);
+      const rawAsc = Number.isFinite(m.actualBoundingBoxAscent) ? Math.max(0, m.actualBoundingBoxAscent) : fontSize * 0.85;
+      const rawDesc = Number.isFinite(m.actualBoundingBoxDescent) ? Math.max(0, m.actualBoundingBoxDescent) : fontSize * 0.25;
+      if (rawAsc + rawDesc + lineWidth * 2 > maxTitleH) {
+        const room = Math.max(1, maxTitleH - lineWidth * 2);
+        fontSize *= room / Math.max(rawAsc + rawDesc, 1);
+        m = measure(fontSize);
+      }
       titleCtx.restore();
 
       const abLeft = Math.max(Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0, m.width / 2);
       const abRight = Math.max(Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : 0, m.width / 2);
       const abAsc = Math.max(Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0, fontSize * 0.85);
       const abDesc = Math.max(Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0, fontSize * 0.25);
+      const visualDesc = Number.isFinite(m.actualBoundingBoxDescent) ? Math.max(0, m.actualBoundingBoxDescent) : fontSize * 0.25;
       const pad = Math.ceil(lineWidth * 2 + 4);
       const minX = -abLeft - pad;
       const maxX = abRight + pad;
@@ -388,16 +409,16 @@
       titleCacheKey = key;
       titleCache = {
         ox: minX,
-        oy: minY,
+        oyFromBottom: minY - (visualDesc + lineWidth),
         w: titleCanvas.width / scale,
         h: titleCanvas.height / scale,
       };
     }
 
     ctx.save();
-    ctx.globalAlpha = 0.15;
+    ctx.globalAlpha = 0.06;
     ctx.filter = "none";
-    ctx.drawImage(titleCanvas, w / 2 + titleCache.ox, h * 0.925 + titleCache.oy, titleCache.w, titleCache.h);
+    ctx.drawImage(titleCanvas, w / 2 + titleCache.ox, maxTitleBottom + titleCache.oyFromBottom, titleCache.w, titleCache.h);
     ctx.restore();
   }
 

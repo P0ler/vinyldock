@@ -1,8 +1,7 @@
-// Constellation theme: over the cover art, or over your own wallpaper when the
-// window is an overlay (themes.js), each sung word gets a four-point star and a
-// bold sans label linked to the previous star by a straight hairline. Words
-// accumulate across the group and clear in one frame when the next group begins.
-// Load before themes.js.
+// Constellation theme: on a solid black backdrop, each sung word gets a
+// four-point star and a bold sans label linked to the previous star by a
+// straight hairline. Words accumulate across the group and clear in one frame
+// when the next group begins. Load before themes.js.
 (() => {
   const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
   const MAX_GROUP_WORDS = 14;
@@ -730,148 +729,8 @@
     ctx.restore();
   }
 
-  // The cover flows like water, worked out on the graphics card: calm between
-  // words, a slosh and a split of colours on each one.
-  const water = document.createElement("canvas");
-  const VERTEX = `attribute vec2 corner; varying vec2 p;
-    void main() { p = vec2(corner.x + 1.0, 1.0 - corner.y) / 2.0; gl_Position = vec4(corner, 0.0, 1.0); }`;
-  const FRAGMENT = `precision highp float; varying vec2 p;
-    uniform sampler2D art; uniform vec4 place; uniform float time, kick, tall;
-    void main() {
-      float amp = 0.0011 + 0.0014 * kick;
-      float push = kick * 0.4;
-      vec2 q = p;
-      q.x += amp * (sin(p.y / 0.055 + time * 1.15 - push) + 0.6 * sin(p.y / 0.023 - time * 0.7 - push));
-      q.y += amp * tall * (sin(p.x / 0.045 + time * 0.95 - push) + 0.6 * sin(p.x / 0.019 - time * 1.4 - push));
-      vec2 uv = (q - place.xy) / place.zw;
-      vec2 split = vec2(0.0009 * kick, 0.0);
-      vec3 colour = vec3(texture2D(art, uv + split).r, texture2D(art, uv).g, texture2D(art, uv - split).b);
-      gl_FragColor = vec4(colour * (1.0 + 0.05 * kick), 1.0);
-    }`;
-  let gl = null;
-  let uniform = null;
-  let shownArt = "";
-
-  function prepare() {
-    gl = water.getContext("webgl", { antialias: false, alpha: false });
-    if (!gl) return false;
-    const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const corner = gl.getAttribLocation(program, "corner");
-    gl.enableVertexAttribArray(corner);
-    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    uniform = Object.fromEntries(["place", "time", "kick", "tall"].map((name) => [name, gl.getUniformLocation(program, name)]));
-    return true;
-  }
-
-  // Draws the cover, placed at x, y, width and height, rippling. False if the
-  // graphics card cannot do it, and the caller draws it still.
-  function flow(ctx, w, h, time, art, x, y, width, height) {
-    if (reduced.matches || (!gl && !prepare()) || gl.isContextLost()) return false;
-    const k = Math.min(ctx.getTransform().a, 1.5);
-    const [wide, high] = [Math.round(w * k), Math.round(h * k)];
-    if (water.width !== wide || water.height !== high) [water.width, water.height] = [wide, high];
-    if (art.src !== shownArt) {
-      try {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, art);
-      } catch {
-        return false; // A picture from elsewhere that may not be read.
-      }
-      shownArt = art.src;
-    }
-    gl.viewport(0, 0, wide, high);
-    gl.uniform4f(uniform.place, x / w, y / h, width / w, height / h);
-    gl.uniform1f(uniform.time, time * 0.6);
-    gl.uniform1f(uniform.kick, kicked());
-    gl.uniform1f(uniform.tall, w / h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    ctx.drawImage(water, 0, 0, w, h);
-    return true;
-  }
-
-  function picture(ctx, art, w, h, time) {
-    const zoom = 1.08 + 0.02 * Math.sin(time * 0.11) + 0.004 * kicked();
-    const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight) * zoom;
-    const width = art.naturalWidth * scale;
-    const height = art.naturalHeight * scale;
-    ctx.imageSmoothingQuality = "high";
-    // Shifts against the figure, which gives the two some depth.
-    const x = (w - width) / 2 - view.x * w * 0.12;
-    // Album covers fill even a full screen; the flow hides some softness.
-    if (scale <= 4.2) {
-      const y = (h - height) / 2 - view.y * h * 0.12;
-      if (!flow(ctx, w, h, time, art, x, y, width, height)) ctx.drawImage(art, x, y, width, height);
-    } else {
-      // Too small to fill the screen sharply (videos, unknown songs): a dim
-      // backdrop with the picture itself at a size it can hold.
-      ctx.save();
-      ctx.filter = "blur(40px) brightness(0.55)";
-      ctx.drawImage(art, x, (h - height) / 2, width, height);
-      ctx.restore();
-      const fit = Math.min((h * 0.62) / art.naturalHeight, (w * 0.62) / art.naturalWidth, 3.5);
-      const fw = art.naturalWidth * fit;
-      const fh = art.naturalHeight * fit;
-      ctx.drawImage(art, (w - fw) / 2, (h - fh) / 2, fw, fh);
-    }
-  }
-
-  // A see-through window cannot ripple what is behind it, so as an overlay the
-  // wallpaper is loaded and flows as the cover does. Asked again each time the
-  // overlay comes up, in case it has changed.
-  let paper = null;
-  let asked = false;
-  function wallpaper(ctx, w, h, time) {
-    if (!asked) {
-      asked = true;
-      window.__TAURI__.core
-        .invoke("wallpaper_image")
-        .then((url) => {
-          if (!url) return;
-          const image = new Image();
-          image.onload = () => (paper = image);
-          image.src = url;
-        })
-        .catch((error) => console.warn("wallpaper_image failed:", error));
-    }
-    if (!paper) return; // Until then the window shows the real one.
-    // Filling the screen as Windows does, with a little over for the ripple.
-    const scale = Math.max(screen.width / paper.naturalWidth, screen.height / paper.naturalHeight) * 1.02;
-    const width = paper.naturalWidth * scale;
-    const height = paper.naturalHeight * scale;
-    const x = (screen.width - width) / 2 - view.x * w * 0.12;
-    const y = (screen.height - height) / 2 - view.y * h * 0.12;
-    if (!flow(ctx, w, h, time, paper, x, y, width, height)) ctx.drawImage(paper, x, y, width, height);
-  }
-
   function backdrop(ctx, w, h, time) {
-    if (window.VinylOverlay) {
-      wallpaper(ctx, w, h, time);
-      return rim(ctx, w, h, time);
-    }
-    asked = false;
-    ctx.fillStyle = "#05060c";
-    ctx.fillRect(0, 0, w, h);
-    const art = document.getElementById("art");
-    if (art && !art.hidden && art.complete && art.naturalWidth) {
-      picture(ctx, art, w, h, time);
-    }
-    const shade = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
-    shade.addColorStop(0, "rgba(6,8,18,0.08)");
-    shade.addColorStop(1, "rgba(4,5,12,0.44)");
-    ctx.fillStyle = shade;
+    ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
     rim(ctx, w, h, time);
   }
