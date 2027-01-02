@@ -137,6 +137,37 @@ pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<bool, String>
     Ok(true)
 }
 
+/// The user's own wallpaper picture, as a data URL, for a theme to draw.
+#[tauri::command]
+pub fn wallpaper_image() -> Result<String, String> {
+    let mut path = [0u16; 1024];
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER,
+            path.len() as u32,
+            Some(path.as_mut_ptr().cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .map_err(|e| e.to_string())?;
+    let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+    let bytes = std::fs::read(String::from_utf16_lossy(&path[..end]))
+        // Windows keeps its own copy, for when the picture it was made from has gone.
+        .or_else(|_| {
+            let data = std::env::var("APPDATA").unwrap_or_default();
+            std::fs::read(format!(r"{data}\Microsoft\Windows\Themes\TranscodedWallpaper"))
+        })
+        .map_err(|e| format!("the wallpaper could not be read: {e}"))?;
+    let kind = match bytes.get(..2) {
+        Some([0x89, b'P']) => "png",
+        Some([b'B', b'M']) => "bmp",
+        _ => "jpeg",
+    };
+    use base64::Engine;
+    let text = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:image/{kind};base64,{text}"))
+}
+
 /// Never held across a Win32 call: those can call back into the app.
 static SAVED: Mutex<Option<Saved>> = Mutex::new(None);
 

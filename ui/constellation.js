@@ -1,5 +1,5 @@
-// Constellation theme: over the cover art, or over the desktop when the window
-// is an overlay (themes.js), each sung word becomes a star joined to the one
+// Constellation theme: over the cover art, or over your own wallpaper when the
+// window is an overlay (themes.js), each sung word becomes a star joined to the one
 // before by a bent line that draws itself. A new lyric line fades the old figure
 // out and starts again. Load before themes.js.
 (() => {
@@ -378,9 +378,40 @@
     }
   }
 
+  // A see-through window cannot ripple what is behind it, so as an overlay the
+  // wallpaper is loaded and flows as the cover does. Asked again each time the
+  // overlay comes up, in case it has changed.
+  let paper = null;
+  let asked = false;
+  function wallpaper(ctx, w, h, time) {
+    if (!asked) {
+      asked = true;
+      window.__TAURI__.core
+        .invoke("wallpaper_image")
+        .then((url) => {
+          if (!url) return;
+          const image = new Image();
+          image.onload = () => (paper = image);
+          image.src = url;
+        })
+        .catch((error) => console.warn("wallpaper_image failed:", error));
+    }
+    if (!paper) return; // Until then the window shows the real one.
+    // Filling the screen as Windows does, with a little over for the ripple.
+    const scale = Math.max(screen.width / paper.naturalWidth, screen.height / paper.naturalHeight) * 1.02;
+    const width = paper.naturalWidth * scale;
+    const height = paper.naturalHeight * scale;
+    const x = (screen.width - width) / 2 - view.x * w * 0.12;
+    const y = (screen.height - height) / 2 - view.y * h * 0.12;
+    if (!flow(ctx, w, h, time, paper, x, y, width, height)) ctx.drawImage(paper, x, y, width, height);
+  }
+
   function backdrop(ctx, w, h, time) {
-    // As an overlay the wallpaper is the picture.
-    if (window.VinylOverlay) return rim(ctx, w, h, time);
+    if (window.VinylOverlay) {
+      wallpaper(ctx, w, h, time);
+      return rim(ctx, w, h, time);
+    }
+    asked = false;
     ctx.fillStyle = "#05060c";
     ctx.fillRect(0, 0, w, h);
     const art = document.getElementById("art");

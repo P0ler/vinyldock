@@ -187,7 +187,8 @@ fn main() {
             player::commands::player_set_ambient,
             shortcuts::toggle_fullscreen,
             wallpaper::set_wallpaper,
-            wallpaper::set_overlay
+            wallpaper::set_overlay,
+            wallpaper::wallpaper_image
         ])
         .build(tauri::generate_context!())
         .expect("failed to start vinyldock")
