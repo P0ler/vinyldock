@@ -52,7 +52,6 @@
   let currentLine = null; // From vinyldock:line (fallback when timeline absent).
   let songPosMs = 0;
   let songPlaying = false;
-  let linePlaying = false;
   let posAt = 0;
   let groups = [];
   let fallbackKey = "";
@@ -75,7 +74,6 @@
       trackKey = nextKey;
       timelineLines = null;
       currentLine = null;
-      linePlaying = false;
       resetLyrics();
       beat.drive = 0;
       beat.swell = 0;
@@ -102,7 +100,6 @@
 
   window.addEventListener("vinyldock:line", ({ detail }) => {
     currentLine = detail?.text ? detail : null;
-    linePlaying = Boolean(currentLine?.playing);
     if (detail && typeof detail.positionMs === "number") {
       songPosMs = detail.positionMs;
       songPlaying = Boolean(detail.playing);
@@ -729,32 +726,14 @@
     ctx.restore();
   }
 
-  function backdrop(ctx, w, h, time) {
+  function backdrop(ctx, w, h) {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, w, h);
-    rim(ctx, w, h, time);
   }
 
-  // A thin lit line around the screen, like the laptop's edge in the reference.
-  function rim(ctx, w, h, time) {
-    const breathe = linePlaying && !reduced.matches ? 0.85 + 0.15 * Math.sin(time * 3) : 0.85;
-    ctx.save();
-    ctx.beginPath();
-    // Windows rounds the window's own corners by about this much.
-    ctx.roundRect(1, 1, w - 2, h - 2, 8);
-    ctx.globalAlpha = breathe;
-    const tint = window.VinylAccent?.[0] ?? "#6fb2ff";
-    ctx.shadowColor = tint;
-    ctx.shadowBlur = 9;
-    ctx.strokeStyle = tint;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function draw(ctx, w, h, time) {
+  function draw(ctx, w, h) {
     pulse();
-    backdrop(ctx, w, h, time);
+    backdrop(ctx, w, h);
     drawConstellation(ctx, w, h);
   }
 
