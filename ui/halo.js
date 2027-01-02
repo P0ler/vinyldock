@@ -1,6 +1,6 @@
 // Halo theme, in two views swapped by one button. Cover: the window floods with
 // the colour round the cover's edge, so the cover melts into it, with blurred
-// copies peeking in from the sides. Lyrics: black, a clock, and big words in that
+// copies peeking in from the sides. Lyrics: black, and big words in that
 // colour blurring in as they are sung. wave.js lights the frame round both.
 // Registers a scene for themes.js, so load before it.
 (() => {
@@ -217,16 +217,6 @@
   function lyrics(ctx, w, h, ink) {
     ctx.fillStyle = "#050304";
     ctx.fillRect(0, 0, w, h);
-
-    const now = new Date();
-    const clock = Math.max(40, Math.min(h * 0.1, 84));
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.font = `600 ${clock * 0.24}px ${FONT}`;
-    ctx.fillText(now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), w / 2, h * 0.14);
-    ctx.font = `700 ${clock}px ${FONT}`;
-    const hours = now.getHours() % 12 || 12;
-    ctx.fillText(`${hours}:${String(now.getMinutes()).padStart(2, "0")}`, w / 2, h * 0.14 + clock);
 
     const size = Math.max(28, Math.min(w * 0.055, h * 0.1, 76));
     const width = Math.min(w * 0.78, 1100);
