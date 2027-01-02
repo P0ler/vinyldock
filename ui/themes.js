@@ -8,6 +8,7 @@
     ["kinetic", "Kinetic Stage"],
     ["luna", "Luna"],
     ["rainy", "Rainy Night"],
+    ["halo", "Halo"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
   const SMOOTH = new Set(["kinetic", "cinema", "constellation", "luna", "rainy"]);
@@ -56,6 +57,8 @@
   const lines = (d, stroke, width, more = "") => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" ${more}/>`;
   const fill = (color) => `<rect width="160" height="90" fill="${color}"/>`;
   const PREVIEWS = {
+    halo: fill("#d5150f") + lines("M80 34h0", "#ffffffd9", 34) + lines("M80 34h0", "#15161c", 13) +
+      lines("M58 66h44", "#fff", 6) + lines("M68 77h24", "#ffffff99", 4) + lines("M3 3H157V87H3Z", "#ff6fd8", 5),
     rainy: fill("#040406") + lines("M46 30h68", "#fff", 11) + lines("M34 47h92", "#4cf0ff", 13) + lines("M56 64h48", "#e060ec", 9) +
       lines("M22 8v20M138 40v26M118 6v14M30 52v12", "#dce6ff55", 1.5) + lines("M22 31h0M138 70h0M62 76h0M128 22h0", "#dce6ff99", 3),
     luna: fill("#1b1b20") + lines("M-6 70C40 40 90 96 166 58", "#ffffff1f", 16) + lines("M24 38h52M34 54h32", "#fff", 8) +

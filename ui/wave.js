@@ -279,6 +279,21 @@
         ctx.fill();
       }
     },
+    // Halo: a lit frame in the cover's second colour that swells with the bass.
+    halo(length, depth, time, [color, other]) {
+      const bass = (at(0.5) + at(0.42) + at(0.58)) / 3;
+      const reach = depth * (0.35 + bass * 0.8);
+      ctx.globalAlpha = 0.45 + bass * 0.45;
+      // Fade to the same colour, clear: fading to "transparent" greys a canvas glow.
+      const glow = ctx.createLinearGradient(0, 0, 0, reach);
+      glow.addColorStop(0, other);
+      glow.addColorStop(1, other.startsWith("#") ? `${other}00` : other.replace(")", " / 0)"));
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, length, reach);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = across(length, [other, color]);
+      ctx.fillRect(0, 0, length, 3 + bass * 4);
+    },
     // Kinetic Stage, Luna and Rainy Night keep the screen's edge clean.
     kinetic() {},
     luna() {},
