@@ -120,6 +120,12 @@
   let ghostPixels = 0;
   const MAX_GHOST_PIXELS = 18e6;
 
+  // Per-word clean-outline cache: strokes at 2x width and punches the interior out
+  // with destination-out fill so variable-font overlapping contours never show.
+  const outlineCache = new Map();
+  let outlinePixels = 0;
+  const MAX_OUTLINE_PIXELS = 16e6;
+
   function dropGhost(key) {
     const entry = ghostCache.get(key);
     if (!entry) return;
@@ -128,9 +134,23 @@
     ghostCache.delete(key);
   }
 
+  function dropOutline(key) {
+    const entry = outlineCache.get(key);
+    if (!entry) return;
+    outlinePixels -= entry.canvas.width * entry.canvas.height;
+    entry.canvas.width = 0;
+    outlineCache.delete(key);
+  }
+
+  function clearOutlines() {
+    for (const key of [...outlineCache.keys()]) dropOutline(key);
+    outlinePixels = 0;
+  }
+
   function clearGhosts() {
     for (const key of [...ghostCache.keys()]) dropGhost(key);
     ghostPixels = 0;
+    clearOutlines();
   }
 
   new MutationObserver(() => {
@@ -147,6 +167,47 @@
       window.dispatchEvent(new Event("vinyldock:redraw"));
     }
   };
+
+  // ---- Font readiness (Outfit variable font) ----
+
+  const FONT_CHECK = '500 32px "Outfit"';
+  let outfitReady = false;
+  let outfitWatching = false;
+
+  function onOutfitReady() {
+    if (outfitReady) return;
+    outfitReady = true;
+    invalidateWorld();
+    fallbackKey = "";
+    fallbackNode = null;
+    redraw();
+  }
+
+  function isOutfitLoaded() {
+    if (outfitReady) return true;
+    if (!document.fonts) {
+      outfitReady = true;
+      return true;
+    }
+    if (document.fonts.check(FONT_CHECK)) {
+      outfitReady = true;
+      return true;
+    }
+    if (!outfitWatching) {
+      outfitWatching = true;
+      document.fonts.load(FONT_CHECK).then(onOutfitReady, onOutfitReady);
+    }
+    return false;
+  }
+
+  document.fonts?.addEventListener?.("loadingdone", (event) => {
+    if (event.fontfaces?.some((f) => f.family.replace(/['"]/g, "") === "Outfit")) {
+      invalidateWorld();
+      fallbackKey = "";
+      fallbackNode = null;
+      redraw();
+    }
+  });
 
   function liveMs(now) {
     return clockMs + (playing ? Math.max(0, now - clockAt) : 0);
@@ -945,21 +1006,94 @@
 
   // ---- Drawing Helpers ----
 
-  function drawWordGlyph(ctx, word, fillAlpha, strokeAlpha, strokeWidth, hollow, warm = true) {
-    setFont(ctx, word.px, word.weight, word.trackEm, word.plain);
-    ctx.direction = word.rtl ? "rtl" : "ltr";
+  function getWordOutline(word, strokeWidth, scale) {
+    const safeScale = clamp(scale || 1, 0.5, 2.5);
+    const key = `${word.text}\0${word.px.toFixed(2)}\0${word.weight}\0${word.trackEm}\0${word.plain ? 1 : 0}\0${word.rtl ? 1 : 0}\0${strokeWidth.toFixed(2)}\0${safeScale.toFixed(2)}`;
+    const existing = outlineCache.get(key);
+    if (existing) {
+      outlineCache.delete(key);
+      outlineCache.set(key, existing);
+      return existing;
+    }
+
+    const prevDir = ruler.direction;
+    const prevAlign = ruler.textAlign;
+    const prevBaseline = ruler.textBaseline;
+    setFont(ruler, word.px, word.weight, word.trackEm, word.plain);
+    ruler.direction = word.rtl ? "rtl" : "ltr";
+    ruler.textAlign = "left";
+    ruler.textBaseline = "alphabetic";
+    const m = ruler.measureText(word.text);
+    ruler.direction = prevDir;
+    ruler.textAlign = prevAlign;
+    ruler.textBaseline = prevBaseline;
+
+    const abLeft = Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0;
+    const abRight = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : m.width;
+    const abAsc = Math.max(Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0, word.px * 0.85);
+    const abDesc = Math.max(Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0, word.px * 0.25);
+    const pad = Math.ceil(strokeWidth * 2 + 4);
+    const minX = -Math.max(abLeft, 0) - pad;
+    const maxX = Math.max(abRight, m.width, 1) + pad;
+    const minY = -abAsc - pad;
+    const maxY = abDesc + pad;
+
+    const cw = Math.max(1, Math.ceil(maxX - minX));
+    const ch = Math.max(1, Math.ceil(maxY - minY));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(cw * safeScale));
+    canvas.height = Math.max(1, Math.ceil(ch * safeScale));
+
+    outlinePixels += canvas.width * canvas.height;
+    while (outlinePixels > MAX_OUTLINE_PIXELS && outlineCache.size > 0) {
+      dropOutline(outlineCache.keys().next().value);
+    }
+
+    const octx = canvas.getContext("2d");
+    octx.setTransform(safeScale, 0, 0, safeScale, 0, 0);
+    octx.globalCompositeOperation = "source-over";
+    octx.globalAlpha = 1;
+    octx.filter = "none";
+    setFont(octx, word.px, word.weight, word.trackEm, word.plain);
+    octx.direction = word.rtl ? "rtl" : "ltr";
+    octx.textAlign = "left";
+    octx.textBaseline = "alphabetic";
+    octx.lineJoin = "round";
+    octx.miterLimit = 2;
+    octx.lineWidth = strokeWidth * 2;
+    octx.strokeStyle = "#fff";
+    octx.strokeText(word.text, -minX, -minY);
+    octx.globalCompositeOperation = "destination-out";
+    octx.fillStyle = "#fff";
+    octx.fillText(word.text, -minX, -minY);
+    octx.globalCompositeOperation = "source-over";
+
+    const entry = {
+      canvas,
+      ox: minX,
+      oy: minY,
+      w: canvas.width / safeScale,
+      h: canvas.height / safeScale,
+    };
+    outlineCache.set(key, entry);
+    return entry;
+  }
+
+  function drawWordGlyph(ctx, word, fillAlpha, strokeAlpha, strokeWidth, hollow, warm = true, scale = 1) {
     if (!hollow && fillAlpha > 0.004) {
+      setFont(ctx, word.px, word.weight, word.trackEm, word.plain);
+      ctx.direction = word.rtl ? "rtl" : "ltr";
       ctx.fillStyle = warm
         ? `rgba(255, 246, 238, ${fillAlpha.toFixed(3)})`
         : `rgba(255, 255, 255, ${fillAlpha.toFixed(3)})`;
       ctx.fillText(word.text, word.x, word.y);
     }
     if (strokeAlpha > 0.004) {
-      ctx.lineWidth = strokeWidth;
-      ctx.lineJoin = "round";
-      ctx.miterLimit = 2;
-      ctx.strokeStyle = `rgba(255, 255, 255, ${strokeAlpha.toFixed(3)})`;
-      ctx.strokeText(word.text, word.x, word.y);
+      const outline = getWordOutline(word, strokeWidth, scale);
+      const prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = prevAlpha * strokeAlpha;
+      ctx.drawImage(outline.canvas, word.x + outline.ox, word.y + outline.oy, outline.w, outline.h);
+      ctx.globalAlpha = prevAlpha;
     }
   }
 
@@ -1011,7 +1145,7 @@
     const fillA = mode === "prev" ? 0.68 : 0.62;
     const strokeA = mode === "prev" ? 0.92 : 0.85;
     for (const wd of node.words) {
-      drawWordGlyph(gctx, wd, fillA, strokeA, strokeW, wd.hollow, false);
+      drawWordGlyph(gctx, wd, fillA, strokeA, strokeW, wd.hollow, false, scale);
     }
     const entry = { canvas, w: cw, h: ch, ox: minX - pad, oy: minY - pad };
     ghostCache.set(key, entry);
@@ -1029,7 +1163,7 @@
     ctx.restore();
   }
 
-  function drawActiveLine(ctx, node, ms, h, alpha) {
+  function drawActiveLine(ctx, node, ms, h, alpha, dpr) {
     if (!node || alpha <= 0.005) return;
     const scaleFactor = clamp(h / 1080, 0.55, 2.0);
     const isTicker = node.kind === "ticker";
@@ -1051,7 +1185,7 @@
         const fillA = wd.hollow ? 0 : lit ? 0.68 : 0.03;
         const strokeA = lit ? 0.96 : 0.16;
         ctx.globalAlpha = alpha;
-        drawWordGlyph(ctx, wd, fillA, strokeA, strokeW, wd.hollow, lit);
+        drawWordGlyph(ctx, wd, fillA, strokeA, strokeW, wd.hollow, lit, dpr);
         continue;
       }
 
@@ -1083,7 +1217,7 @@
       ctx.globalAlpha = alpha;
       if (dx || dy) ctx.translate(dx, dy);
       if (blurPx > 0.35) ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
-      drawWordGlyph(ctx, wd, fillA, strokeA, strokeW, wd.hollow, true);
+      drawWordGlyph(ctx, wd, fillA, strokeA, strokeW, wd.hollow, true, dpr);
       ctx.restore();
     }
 
@@ -1118,6 +1252,9 @@
   }
 
   function draw(ctx, w, h, now = performance.now()) {
+    if (!isOutfitLoaded()) {
+      return { hasLyrics: false, lineKey: "", glowX: activeGlowX, glowY: activeGlowY };
+    }
     const dt = lastFrameAt ? clamp((now - lastFrameAt) / 1000, 0, 0.1) : 0.016;
     lastFrameAt = now;
     const ms = liveMs(now);
@@ -1226,7 +1363,7 @@
     }
 
     // Current active line sharp & crisp, lighting during the pan.
-    drawActiveLine(ctx, node, ms, h, 1);
+    drawActiveLine(ctx, node, ms, h, 1, dpr);
 
     ctx.restore();
 

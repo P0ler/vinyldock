@@ -2,6 +2,14 @@
    Strictly scoped to body.lp-over[data-theme="blueprint"] so every other theme
    and the standard player bar remain untouched. */
 
+@font-face {
+  font-family: "Outfit";
+  src: url("fonts/Outfit.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 #bp-player, #bp-close { display: none; }
 
 /* Hide the default player bar while keeping its buttons alive in the DOM. */

@@ -167,6 +167,48 @@
     }
   }
 
+  const FONT_CHECK = '500 32px "Outfit"';
+  let outfitReady = false;
+  let outfitWatching = false;
+
+  const titleCanvas = document.createElement("canvas");
+  const titleCtx = titleCanvas.getContext("2d");
+  let titleCacheKey = "";
+  let titleCache = null;
+
+  function onOutfitReady() {
+    if (outfitReady) return;
+    outfitReady = true;
+    titleCacheKey = "";
+    titleCache = null;
+    redraw();
+  }
+
+  function isOutfitLoaded() {
+    if (outfitReady) return true;
+    if (!document.fonts) {
+      outfitReady = true;
+      return true;
+    }
+    if (document.fonts.check(FONT_CHECK)) {
+      outfitReady = true;
+      return true;
+    }
+    if (!outfitWatching) {
+      outfitWatching = true;
+      document.fonts.load(FONT_CHECK).then(onOutfitReady, onOutfitReady);
+    }
+    return false;
+  }
+
+  document.fonts?.addEventListener?.("loadingdone", (event) => {
+    if (event.fontfaces?.some((f) => f.family.replace(/['"]/g, "") === "Outfit")) {
+      titleCacheKey = "";
+      titleCache = null;
+      redraw();
+    }
+  });
+
   if (art) {
     new MutationObserver(() => {
       artChangedAt = performance.now();
@@ -277,33 +319,85 @@
   }
 
   function drawTitleWatermark(ctx, w, h) {
-    if (!trackTitle) return;
+    if (!trackTitle || !isOutfitLoaded()) return;
     const text = trackTitle.toUpperCase();
-    // Screen-fixed giant outlined song title across the lower third (baseline ~0.925 H).
-    const capTarget = h * 0.30;
-    let fontSize = capTarget / 0.71;
-    const trackEm = 0.06;
+    const { a, b } = ctx.getTransform();
+    const dpr = clamp(Math.hypot(a, b) || 1, 0.5, 2.5);
+    const key = `${text}\0${Math.round(w)}x${Math.round(h)}\0${dpr.toFixed(2)}`;
+
+    if (titleCacheKey !== key || !titleCache) {
+      // Screen-fixed giant outlined song title across the lower third (baseline ~0.925 H).
+      const capTarget = h * 0.30;
+      let fontSize = capTarget / 0.71;
+      const trackEm = 0.06;
+
+      titleCtx.save();
+      titleCtx.setTransform(1, 0, 0, 1, 0, 0);
+      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
+      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
+      const measured = Math.max(titleCtx.measureText(text).width, 1);
+      // Keep it slightly wider than the window (~1.22 W) so outer letters kiss/crop cleanly
+      // while keeping the title recognizable across the lower third.
+      if (measured > w * 1.38) fontSize *= (w * 1.24) / measured;
+      else if (measured < w * 0.9 && text.length >= 4) fontSize = Math.min(fontSize * ((w * 1.18) / measured), h * 0.44);
+
+      const lineWidth = clamp((h / 900) * 1.75, 1.3, 2.6);
+      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
+      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
+      titleCtx.textAlign = "center";
+      titleCtx.textBaseline = "alphabetic";
+      const m = titleCtx.measureText(text);
+      titleCtx.restore();
+
+      const abLeft = Math.max(Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0, m.width / 2);
+      const abRight = Math.max(Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : 0, m.width / 2);
+      const abAsc = Math.max(Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0, fontSize * 0.85);
+      const abDesc = Math.max(Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0, fontSize * 0.25);
+      const pad = Math.ceil(lineWidth * 2 + 4);
+      const minX = -abLeft - pad;
+      const maxX = abRight + pad;
+      const minY = -abAsc - pad;
+      const maxY = abDesc + pad;
+      const cw = Math.max(1, Math.ceil(maxX - minX));
+      const ch = Math.max(1, Math.ceil(maxY - minY));
+      const maxScale = Math.sqrt(8e6 / Math.max(cw * ch, 1));
+      const scale = Math.min(dpr, maxScale);
+
+      titleCanvas.width = Math.max(1, Math.ceil(cw * scale));
+      titleCanvas.height = Math.max(1, Math.ceil(ch * scale));
+
+      // Stroke at 2x width and punch out the interior so Outfit's overlapping contours vanish.
+      titleCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      titleCtx.globalCompositeOperation = "source-over";
+      titleCtx.globalAlpha = 1;
+      titleCtx.filter = "none";
+      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
+      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
+      titleCtx.textAlign = "center";
+      titleCtx.textBaseline = "alphabetic";
+      titleCtx.lineJoin = "round";
+      titleCtx.miterLimit = 2;
+      titleCtx.lineWidth = lineWidth * 2;
+      titleCtx.strokeStyle = "#fff";
+      titleCtx.strokeText(text, -minX, -minY);
+      titleCtx.globalCompositeOperation = "destination-out";
+      titleCtx.fillStyle = "#fff";
+      titleCtx.fillText(text, -minX, -minY);
+      titleCtx.globalCompositeOperation = "source-over";
+
+      titleCacheKey = key;
+      titleCache = {
+        ox: minX,
+        oy: minY,
+        w: titleCanvas.width / scale,
+        h: titleCanvas.height / scale,
+      };
+    }
 
     ctx.save();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.15;
     ctx.filter = "none";
-    ctx.font = `500 ${fontSize}px ${TITLE_FONT}`;
-    ctx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
-    const measured = Math.max(ctx.measureText(text).width, 1);
-    // Keep it slightly wider than the window (~1.22 W) so outer letters kiss/crop cleanly
-    // while keeping the title recognizable across the lower third.
-    if (measured > w * 1.38) fontSize *= (w * 1.24) / measured;
-    else if (measured < w * 0.9 && text.length >= 4) fontSize = Math.min(fontSize * ((w * 1.18) / measured), h * 0.44);
-
-    ctx.font = `500 ${fontSize}px ${TITLE_FONT}`;
-    ctx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.lineJoin = "round";
-    ctx.miterLimit = 2;
-    ctx.lineWidth = clamp((h / 900) * 1.75, 1.3, 2.6);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
-    ctx.strokeText(text, w / 2, h * 0.925);
+    ctx.drawImage(titleCanvas, w / 2 + titleCache.ox, h * 0.925 + titleCache.oy, titleCache.w, titleCache.h);
     ctx.restore();
   }
 
