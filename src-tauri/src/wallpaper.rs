@@ -63,7 +63,7 @@ static OVERLAY: Mutex<Option<Before>> = Mutex::new(None);
 /// every other window. The page draws nothing behind its overlay, so the
 /// wallpaper shows through, and unlike wallpaper mode it still takes clicks.
 #[tauri::command]
-pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
     let window = app
         .get_webview_window("main")
         .ok_or("main window is missing")?;
@@ -71,7 +71,7 @@ pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     let current = *OVERLAY.lock().unwrap_or_else(|e| e.into_inner());
 
     if !enabled {
-        let Some(old) = current else { return Ok(()) };
+        let Some(old) = current else { return Ok(false) };
         *OVERLAY.lock().unwrap_or_else(|e| e.into_inner()) = None;
         window.set_always_on_bottom(false).map_err(text)?;
         window.set_resizable(true).map_err(text)?;
@@ -84,11 +84,15 @@ pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
         if old.fullscreen {
             window.set_fullscreen(true).map_err(text)?;
         }
-        return Ok(());
+        return Ok(false);
     }
 
-    if current.is_some() || is_active() {
-        return Ok(());
+    // The live wallpaper is already on the desktop, and keeps its own picture.
+    if is_active() {
+        return Ok(false);
+    }
+    if current.is_some() {
+        return Ok(true);
     }
     let fullscreen = window.is_fullscreen().map_err(text)?;
     let maximized = window.is_maximized().map_err(text)?;
@@ -129,7 +133,8 @@ pub fn set_overlay(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
             (area.bottom - area.top) as u32,
         ))
         .map_err(text)?;
-    window.set_always_on_bottom(true).map_err(text)
+    window.set_always_on_bottom(true).map_err(text)?;
+    Ok(true)
 }
 
 /// Never held across a Win32 call: those can call back into the app.

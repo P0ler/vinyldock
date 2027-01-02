@@ -1,6 +1,7 @@
-// Constellation theme: over the cover art, each sung word becomes a star joined
-// to the one before by a bent line that draws itself. A new lyric line fades the
-// old figure out and starts again. Load before themes.js.
+// Constellation theme: over the cover art, or over the desktop when the window
+// is an overlay (themes.js), each sung word becomes a star joined to the one
+// before by a bent line that draws itself. A new lyric line fades the old figure
+// out and starts again. Load before themes.js.
 (() => {
   const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
   const PER_FIGURE = 7;
@@ -378,6 +379,8 @@
   }
 
   function backdrop(ctx, w, h, time) {
+    // As an overlay the wallpaper is the picture.
+    if (window.VinylOverlay) return rim(ctx, w, h, time);
     ctx.fillStyle = "#05060c";
     ctx.fillRect(0, 0, w, h);
     const art = document.getElementById("art");

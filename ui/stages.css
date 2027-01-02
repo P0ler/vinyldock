@@ -96,8 +96,8 @@ body.lp-over[data-theme="halo"] .vd-halo-art:focus-visible { outline: 2px solid 
 body[data-theme="halo"] #lp.lp-theme { pointer-events: none; }
 body[data-theme="halo"] #lp.lp-theme .lp-head { pointer-events: auto; }
 
-/* Orbit as a desktop overlay: nothing behind it but the wallpaper. The window
+/* A theme as a desktop overlay: nothing behind it but the wallpaper. The window
    stays put, so there is nothing to drag or maximise. */
 html.vd-overlay,
-html.vd-overlay body[data-theme="orbit"] { background: transparent; }
+html.vd-overlay body[data-theme] { background: transparent; }
 html.vd-overlay :is(#tb-drag, #tb-buttons button[aria-label="Maximize"]) { display: none; }

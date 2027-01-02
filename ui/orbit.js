@@ -25,20 +25,6 @@
     return [canvas, pen];
   }
 
-  // ---- The desktop ----
-
-  // While Orbit shows over the lyrics, the window lies on the desktop, under
-  // every other app, and the page is see-through (set_overlay, wallpaper.rs).
-  let overlaid = false;
-  function place() {
-    const wanted = document.body.dataset.theme === "orbit" && document.body.classList.contains("lp-over");
-    if (wanted === overlaid) return;
-    overlaid = wanted;
-    document.documentElement.classList.toggle("vd-overlay", wanted);
-    invoke("set_overlay", { enabled: wanted }).catch((error) => console.warn("set_overlay failed:", error));
-  }
-  new MutationObserver(place).observe(document.body, { attributeFilter: ["class", "data-theme"] });
-
   function hash(x, y) {
     let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
     n = Math.imul(n ^ (n >>> 13), 1274126177);

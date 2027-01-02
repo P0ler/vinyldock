@@ -112,6 +112,30 @@
     if (!panel.hidden && !panel.contains(event.target) && !open.contains(event.target)) showPanel(false, false);
   });
 
+  // ---- The desktop ----
+
+  // These themes, while they show over the lyrics, are overlays: the window lies
+  // on the desktop under every other app and the page is see-through
+  // (set_overlay, wallpaper.rs). window.VinylOverlay says it is, so their scenes
+  // paint no backdrop.
+  const OVERLAYS = new Set(["constellation", "orbit"]);
+  let wanted = false;
+  function place() {
+    const next = OVERLAYS.has(document.body.dataset.theme) && document.body.classList.contains("lp-over");
+    if (next === wanted) return;
+    wanted = next;
+    window.__TAURI__.core
+      .invoke("set_overlay", { enabled: next })
+      .then((done) => {
+        // Not while the window is the live wallpaper, which keeps its picture.
+        window.VinylOverlay = wanted && done !== false;
+        document.documentElement.classList.toggle("vd-overlay", window.VinylOverlay);
+        redraw();
+      })
+      .catch((error) => console.warn("set_overlay failed:", error));
+  }
+  new MutationObserver(place).observe(document.body, { attributeFilter: ["class", "data-theme"] });
+
   function apply(change) {
     Object.assign(look, change);
     document.body.dataset.theme = look.theme;
