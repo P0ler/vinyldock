@@ -11,7 +11,7 @@
     ["halo", "Halo"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["kinetic", "cinema", "constellation", "luna", "rainy"]);
+  const SMOOTH = new Set(["kinetic", "cinema", "constellation", "luna", "rainy", "halo"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};

@@ -279,10 +279,11 @@
         ctx.fill();
       }
     },
-    // Halo: a lit frame in the cover's second colour that swells with the bass.
-    halo(length, depth, time, [color, other]) {
+    // Halo: a lit frame in the colour of its stage (halo.js) that swells with the bass.
+    halo(length, depth, time, colors) {
+      const [color, other] = window.VinylStage ?? colors;
       const bass = (at(0.5) + at(0.42) + at(0.58)) / 3;
-      const reach = depth * (0.35 + bass * 0.8);
+      const reach = depth * (0.18 + bass * 0.45);
       ctx.globalAlpha = 0.45 + bass * 0.45;
       // Fade to the same colour, clear: fading to "transparent" greys a canvas glow.
       const glow = ctx.createLinearGradient(0, 0, 0, reach);
