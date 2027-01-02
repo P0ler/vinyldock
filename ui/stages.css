@@ -37,35 +37,17 @@ body:is([data-theme="kinetic"], [data-theme="luna"], [data-theme="rainy"], [data
   .lyrics-toggle { margin: 0 auto; padding: 3px 12px; }
 }
 
-/* Halo on the lyrics page: no black bar, only round buttons floating on the
-   colour in two rows. The song is already named above them. */
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  height: 120px;
-  padding-bottom: 14px;
-  background: none;
-}
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar :is(.vdk-left, .timeline) { display: none; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar :is(.vdk-centre, .vdk-right) { width: auto; justify-content: center; gap: 12px; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar button { width: 36px; height: 36px; background: #0000002b; color: #fff; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar button:hover:enabled { background: #00000052; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar button[aria-pressed="true"] { background: #ffffff47; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar #toggle { width: 44px; height: 44px; background: #ffffff33; color: #fff; }
-html body.lp-over[data-theme="halo"] > main#vd-bar#vd-bar #vdk-volume { flex: none; width: 90px; }
 /* Left alone, the header goes too, leaving only the picture. */
 body[data-theme="halo"] #lp .lp-head { transition: opacity 0.6s; }
 body.lp-away[data-theme="halo"] #lp .lp-head,
 body.lp-away[data-theme="halo"] #tb-buttons { opacity: 0 !important; }
 
-/* Halo's button between its two views, above the transport. */
+/* Halo's button between its two views, above the player bar. */
 .vd-halo-view { display: none; }
 body.lv-open[data-theme="halo"] .vd-halo-view {
   display: block;
   position: fixed;
-  bottom: 126px;
+  bottom: calc(var(--bar, 88px) + 12px);
   left: 50%;
   z-index: 21;
   width: auto;
