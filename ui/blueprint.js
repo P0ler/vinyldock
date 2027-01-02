@@ -1,10 +1,9 @@
 // Blueprint theme: dark vignette with soft crimson / slate / rose / amber blobs
 // derived from the album art, a warm gold glow that tracks the active sung word,
-// a faint giant outlined song title across the lower third, and the 2D kinetic
-// lyrics plane from blueprint-lyrics.js. No blueprint grid or drawing lines.
+// and the 2D kinetic lyrics plane from blueprint-lyrics.js. No blueprint grid or
+// drawing lines.
 // Registers on window.VinylScenes; load after blueprint-lyrics.js, before themes.js.
 (() => {
-  const TITLE_FONT = '"Outfit", "Urbanist", "Lexend", "Century Gothic", "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", sans-serif';
   const PROBE = 40;
   const HOLD_MS = 3000;
   const GLOW_TAU_MS = 110; // ~90% settled in 250 ms, complete in ~450 ms (Part 1).
@@ -27,7 +26,6 @@
   };
 
   let track = null;
-  let trackTitle = "";
   let artSrc = "";
   let artChangedAt = -Infinity;
   let artHoldTimer = 0;
@@ -167,48 +165,6 @@
     }
   }
 
-  const FONT_CHECK = '500 32px "Outfit"';
-  let outfitReady = false;
-  let outfitWatching = false;
-
-  const titleCanvas = document.createElement("canvas");
-  const titleCtx = titleCanvas.getContext("2d");
-  let titleCacheKey = "";
-  let titleCache = null;
-
-  function onOutfitReady() {
-    if (outfitReady) return;
-    outfitReady = true;
-    titleCacheKey = "";
-    titleCache = null;
-    redraw();
-  }
-
-  function isOutfitLoaded() {
-    if (outfitReady) return true;
-    if (!document.fonts) {
-      outfitReady = true;
-      return true;
-    }
-    if (document.fonts.check(FONT_CHECK)) {
-      outfitReady = true;
-      return true;
-    }
-    if (!outfitWatching) {
-      outfitWatching = true;
-      document.fonts.load(FONT_CHECK).then(onOutfitReady, onOutfitReady);
-    }
-    return false;
-  }
-
-  document.fonts?.addEventListener?.("loadingdone", (event) => {
-    if (event.fontfaces?.some((f) => f.family.replace(/['"]/g, "") === "Outfit")) {
-      titleCacheKey = "";
-      titleCache = null;
-      redraw();
-    }
-  });
-
   if (art) {
     new MutationObserver(() => {
       artChangedAt = performance.now();
@@ -219,7 +175,6 @@
 
   window.addEventListener("vinyldock:track", ({ detail }) => {
     track = detail?.title ? detail : null;
-    trackTitle = detail?.title ? detail.title.trim() : "";
   });
 
   function followArt() {
@@ -318,110 +273,6 @@
     ctx.fillRect(0, h * 0.72, w, h * 0.28);
   }
 
-  function drawTitleWatermark(ctx, w, h) {
-    if (!trackTitle || !isOutfitLoaded()) return;
-    // Reserve space for the bottom player (#bp-player in blueprint-player.css
-    // or #vd-bar in dock.css, whichever is taller) plus a clear gap.
-    const bpPlayerH = clamp(h * 0.03, 18, 30) + clamp(h * 0.076, 64, 80);
-    const playerReserve = Math.max(88, bpPlayerH);
-    const bottomGap = clamp(h * 0.04, 24, 52);
-    const maxTitleBottom = h - playerReserve - bottomGap;
-    const topMargin = Math.min(clamp(h * 0.06, 16, 48), maxTitleBottom * 0.25);
-    const maxTitleH = maxTitleBottom - topMargin;
-    if (maxTitleH < 24) return;
-
-    const text = trackTitle.toUpperCase();
-    const { a, b } = ctx.getTransform();
-    const dpr = clamp(Math.hypot(a, b) || 1, 0.5, 2.5);
-    const key = `${text}\0${Math.round(w)}x${Math.round(h)}\0${dpr.toFixed(2)}`;
-
-    if (titleCacheKey !== key || !titleCache) {
-      // Screen-fixed giant outlined song title sitting wholly above the player.
-      const capTarget = Math.min(h * 0.28, maxTitleH * 0.72);
-      let fontSize = capTarget / 0.71;
-      const trackEm = 0.06;
-      const lineWidth = clamp((h / 900) * 1.75, 1.3, 2.6);
-
-      const measure = (size) => {
-        titleCtx.font = `500 ${size}px ${TITLE_FONT}`;
-        titleCtx.letterSpacing = `${(trackEm * size).toFixed(2)}px`;
-        titleCtx.textAlign = "center";
-        titleCtx.textBaseline = "alphabetic";
-        return titleCtx.measureText(text);
-      };
-
-      titleCtx.save();
-      titleCtx.setTransform(1, 0, 0, 1, 0, 0);
-      let m = measure(fontSize);
-      const measured = Math.max(m.width, 1);
-      // Keep it slightly wider than the window (~1.22 W) so outer letters kiss/crop cleanly
-      // while keeping the title recognizable above the player.
-      if (measured > w * 1.38) fontSize *= (w * 1.24) / measured;
-      else if (measured < w * 0.9 && text.length >= 4) fontSize = Math.min(fontSize * ((w * 1.18) / measured), h * 0.44);
-
-      m = measure(fontSize);
-      const rawAsc = Number.isFinite(m.actualBoundingBoxAscent) ? Math.max(0, m.actualBoundingBoxAscent) : fontSize * 0.85;
-      const rawDesc = Number.isFinite(m.actualBoundingBoxDescent) ? Math.max(0, m.actualBoundingBoxDescent) : fontSize * 0.25;
-      if (rawAsc + rawDesc + lineWidth * 2 > maxTitleH) {
-        const room = Math.max(1, maxTitleH - lineWidth * 2);
-        fontSize *= room / Math.max(rawAsc + rawDesc, 1);
-        m = measure(fontSize);
-      }
-      titleCtx.restore();
-
-      const abLeft = Math.max(Number.isFinite(m.actualBoundingBoxLeft) ? m.actualBoundingBoxLeft : 0, m.width / 2);
-      const abRight = Math.max(Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : 0, m.width / 2);
-      const abAsc = Math.max(Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : 0, fontSize * 0.85);
-      const abDesc = Math.max(Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : 0, fontSize * 0.25);
-      const visualDesc = Number.isFinite(m.actualBoundingBoxDescent) ? Math.max(0, m.actualBoundingBoxDescent) : fontSize * 0.25;
-      const pad = Math.ceil(lineWidth * 2 + 4);
-      const minX = -abLeft - pad;
-      const maxX = abRight + pad;
-      const minY = -abAsc - pad;
-      const maxY = abDesc + pad;
-      const cw = Math.max(1, Math.ceil(maxX - minX));
-      const ch = Math.max(1, Math.ceil(maxY - minY));
-      const maxScale = Math.sqrt(8e6 / Math.max(cw * ch, 1));
-      const scale = Math.min(dpr, maxScale);
-
-      titleCanvas.width = Math.max(1, Math.ceil(cw * scale));
-      titleCanvas.height = Math.max(1, Math.ceil(ch * scale));
-
-      // Stroke at 2x width and punch out the interior so Outfit's overlapping contours vanish.
-      titleCtx.setTransform(scale, 0, 0, scale, 0, 0);
-      titleCtx.globalCompositeOperation = "source-over";
-      titleCtx.globalAlpha = 1;
-      titleCtx.filter = "none";
-      titleCtx.font = `500 ${fontSize}px ${TITLE_FONT}`;
-      titleCtx.letterSpacing = `${(trackEm * fontSize).toFixed(2)}px`;
-      titleCtx.textAlign = "center";
-      titleCtx.textBaseline = "alphabetic";
-      titleCtx.lineJoin = "round";
-      titleCtx.miterLimit = 2;
-      titleCtx.lineWidth = lineWidth * 2;
-      titleCtx.strokeStyle = "#fff";
-      titleCtx.strokeText(text, -minX, -minY);
-      titleCtx.globalCompositeOperation = "destination-out";
-      titleCtx.fillStyle = "#fff";
-      titleCtx.fillText(text, -minX, -minY);
-      titleCtx.globalCompositeOperation = "source-over";
-
-      titleCacheKey = key;
-      titleCache = {
-        ox: minX,
-        oyFromBottom: minY - (visualDesc + lineWidth),
-        w: titleCanvas.width / scale,
-        h: titleCanvas.height / scale,
-      };
-    }
-
-    ctx.save();
-    ctx.globalAlpha = 0.06;
-    ctx.filter = "none";
-    ctx.drawImage(titleCanvas, w / 2 + titleCache.ox, maxTitleBottom + titleCache.oyFromBottom, titleCache.w, titleCache.h);
-    ctx.restore();
-  }
-
   function blueprint(ctx, w, h, time) {
     const now = performance.now();
     const dt = lastDrawAt ? clamp((now - lastDrawAt) / 1000, 0, 0.1) : 0.016;
@@ -437,10 +288,7 @@
     // 1–3. Base, slowly drifting colour blobs, word-following amber glow, vignette.
     drawBackground(ctx, w, h, time, dt, calm, prevTarget[0], prevTarget[1], rosePulse);
 
-    // 4. Faint giant outlined song title watermark (screen-fixed, behind lyrics and player).
-    drawTitleWatermark(ctx, w, h);
-
-    // 5. Kinetic lyrics plane.
+    // 4. Kinetic lyrics plane.
     const info = window.VinylBlueprintLyrics?.draw(ctx, w, h, now);
     if (info?.lineKey && info.lineKey !== lastLineKey) {
       lastLineKey = info.lineKey;
