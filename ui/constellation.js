@@ -1,19 +1,35 @@
 // Constellation theme: over the cover art, or over your own wallpaper when the
-// window is an overlay (themes.js), each sung word becomes a star joined to the one
-// before by a bent line that draws itself. A new lyric line fades the old figure
-// out and starts again. Load before themes.js.
+// window is an overlay (themes.js), each sung word gets a four-point star and a
+// bold sans label linked to the previous star by a straight hairline. Words
+// accumulate across the group and clear in one frame when the next group begins.
+// Load before themes.js.
 (() => {
-  const FONT = '"Segoe UI Variable Display", "Segoe UI", sans-serif';
-  const PER_FIGURE = 7;
-  const APPEAR_MS = 480;
-  const FADE_MS = 800;
+  const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+  const MAX_GROUP_WORDS = 14;
+  const LINE_GAP_BREAK_MS = 1600;
+  const LONG_SILENCE_CLEAR_MS = 3500;
+  const LEAD_MAX_MS = 270;
+  const LEAD_MIN_MS = 40;
+  const DRAW_MIN_MS = 170;
+  const DRAW_MAX_MS = 1300;
+  const TEXT_IN_MS = 50;
+  const CROSSFADE_MS = 55;
+  const OVERLAP_MS = 75;
+  const LINGER_PAUSE_MS = 170;
+
+  const STOP_WORDS = new Set([
+    "a", "an", "the", "to", "in", "on", "at", "of", "for", "and", "or", "but",
+    "is", "am", "are", "was", "were", "be", "been", "being", "i", "me", "my",
+    "we", "us", "our", "you", "your", "he", "him", "his", "she", "her", "it",
+    "its", "they", "them", "their", "so", "as", "if", "by", "up", "no", "not",
+    "do", "did", "does", "go", "got", "too", "just", "like", "that", "this",
+    "with", "from", "have", "has", "had", "will", "would", "can", "could",
+    "oh", "ooh", "yeah", "yea", "uh", "ah", "na", "la", "da", "hmm",
+  ]);
+
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let line = null; // { text, startMs, endMs, positionMs, playing }
-  let receivedAt = 0;
-  let figure = null; // { key, words, points, born: ms per shown word }
-  let leaving = null; // { figure, since }
-  const view = { x: 0, y: 0, at: 0 }; // Where the figure has glided to, in screen shares.
-  const aim = { x: 0, y: 0 };
+  const view = { x: 0, y: 0 };
+
   // Each word gives a push that swells in and dies away, never jumping.
   const beat = { drive: 0, swell: 0, at: 0 };
   const kicked = () => (reduced.matches ? 0 : Math.min(beat.swell, 1));
@@ -22,35 +38,86 @@
     const now = performance.now();
     const passed = Math.min(now - beat.at, 100);
     beat.at = now;
+    if (reduced.matches) {
+      beat.drive = 0;
+      beat.swell = 0;
+      return;
+    }
     beat.drive *= Math.exp(-passed / 520);
     beat.swell += (beat.drive - beat.swell) * (1 - Math.exp(-passed / 260));
   }
 
-  // The figure leans a little towards the word being sung. It is eased twice
-  // over and slowly, so that it drifts rather than moves.
-  function glide(time) {
-    const now = performance.now();
-    const step = 1 - Math.exp(-Math.min(now - view.at, 100) / 650);
-    view.at = now;
-    if (reduced.matches) return;
-    const spot = figure?.points[figure.born.length - 1];
-    const x = (spot ? (0.5 - spot.x) * 0.07 : 0) + Math.sin(time * 0.21) * 0.008;
-    const y = (spot ? (0.5 - spot.y) * 0.045 : 0) + Math.sin(time * 0.29) * 0.007;
-    aim.x += (x - aim.x) * step;
-    aim.y += (y - aim.y) * step;
-    view.x += (aim.x - view.x) * step;
-    view.y += (aim.y - view.y) * step;
+  // Track and lyric timing state.
+  let trackKey = "";
+  let timelineLines = null; // From vinyldock:lyrics (all synced lines).
+  let currentLine = null; // From vinyldock:line (fallback when timeline absent).
+  let songPosMs = 0;
+  let songPlaying = false;
+  let linePlaying = false;
+  let posAt = 0;
+  let groups = [];
+  let fallbackKey = "";
+  let fallbackGroups = [];
+  let lastBornKey = "";
+  let layoutCache = { key: "", data: null };
+
+  function resetLyrics() {
+    groups = [];
+    fallbackKey = "";
+    fallbackGroups = [];
+    lastBornKey = "";
+    layoutCache = { key: "", data: null };
   }
 
-  window.addEventListener("vinyldock:line", ({ detail }) => {
-    line = detail?.text ? detail : null;
-    receivedAt = performance.now();
+  window.addEventListener("vinyldock:track", ({ detail }) => {
+    const nextTrack = detail?.title ? detail : null;
+    const nextKey = nextTrack ? JSON.stringify([nextTrack.title, nextTrack.artist, nextTrack.album]) : "";
+    if (nextKey !== trackKey) {
+      trackKey = nextKey;
+      timelineLines = null;
+      currentLine = null;
+      linePlaying = false;
+      resetLyrics();
+      beat.drive = 0;
+      beat.swell = 0;
+    }
+    if (nextTrack) {
+      if (typeof nextTrack.positionMs === "number") {
+        songPosMs = nextTrack.positionMs;
+        posAt = performance.now();
+      }
+      songPlaying = Boolean(nextTrack.playing);
+    } else {
+      songPosMs = 0;
+      songPlaying = false;
+      posAt = performance.now();
+    }
   });
 
-  const clamp = (x) => Math.min(Math.max(x, 0), 1);
-  const ease = (x) => 1 - (1 - clamp(x)) ** 3;
+  window.addEventListener("vinyldock:lyrics", ({ detail }) => {
+    timelineLines = detail?.lines?.length ? detail.lines : null;
+    layoutCache = { key: "", data: null };
+    lastBornKey = "";
+    groups = timelineLines ? buildGroups(timelineLines) : [];
+  });
 
-  // Small seeded generator, so a line always draws the same shape.
+  window.addEventListener("vinyldock:line", ({ detail }) => {
+    currentLine = detail?.text ? detail : null;
+    linePlaying = Boolean(currentLine?.playing);
+    if (detail && typeof detail.positionMs === "number") {
+      songPosMs = detail.positionMs;
+      songPlaying = Boolean(detail.playing);
+      posAt = performance.now();
+    }
+  });
+
+  const clamp = (x, lo = 0, hi = 1) => Math.min(Math.max(x, lo), hi);
+  const easeOutCubic = (x) => 1 - (1 - clamp(x)) ** 3;
+  const hasWordChar = (text) => /[\p{L}\p{N}]/u.test(text);
+  const bareText = (text) => text.replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  const isCjkLike = (text) => /[\u3000-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(text);
+
+  // Small seeded generator, so a group always draws the same shape.
   function random(seed) {
     let state = 2166136261;
     for (const char of seed) state = Math.imul(state ^ char.codePointAt(0), 16777619);
@@ -61,222 +128,605 @@
     };
   }
 
-  // Each line wanders its own way: a random start, then random steps that keep
-  // clear of the earlier stars so their words do not collide.
-  function layout(words) {
-    const next = random(words.join(" "));
-    const points = [];
-    // The nearer of the two gaps that matter; above 1 means the labels are clear.
-    const room = (a) => Math.min(...points.map((b) => Math.max(Math.abs(a.x - b.x) / 0.2, Math.abs(a.y - b.y) / 0.24)), 9);
-    for (let i = 0; i < words.length; i += 1) {
-      const last = points.at(-1);
-      let best = null;
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const angle = next() * Math.PI * 2;
-        const reach = 0.22 + next() * 0.3;
-        const spot = last
-          ? { x: clamp(last.x + Math.cos(angle) * reach), y: clamp(last.y + Math.sin(angle) * reach * 1.3) }
-          : { x: 0.1 + next() * 0.8, y: 0.1 + next() * 0.8 };
-        spot.x = Math.min(Math.max(spot.x, 0.08), 0.92);
-        if (!best || room(spot) > room(best)) best = spot;
-        if (room(best) >= 1) break;
+  // Extract words with exact spelling/case as given by the lyrics. Uses real
+  // word timestamps when present, otherwise spreads the line duration smoothly.
+  function extractLineWords(line, lineEndMs) {
+    const startMs = line.timeMs ?? line.startMs ?? 0;
+    const endMs = Math.max(lineEndMs, startMs + 250);
+    if (line.words?.length) {
+      const cleaned = [];
+      for (const word of line.words) {
+        const text = (word?.text ?? "").trim();
+        if (!text) continue;
+        cleaned.push({ text, startMs: Number.isFinite(word.timeMs) ? word.timeMs : startMs });
       }
-      // Some joins are straight, the rest bend at their own height.
-      best.bend = next() < 0.35 ? 0 : 0.25 + next() * 0.5;
-      points.push(best);
+      if (cleaned.length) {
+        // Keep word timestamps non-decreasing in case a source has minor glitches.
+        for (let i = 1; i < cleaned.length; i += 1) {
+          if (cleaned[i].startMs < cleaned[i - 1].startMs) cleaned[i].startMs = cleaned[i - 1].startMs;
+        }
+        return cleaned;
+      }
     }
-    return points;
-  }
-
-  // Lyric sources time whole lines, so each word's start is estimated: the line's
-  // own length, shared out by syllables and capped across instrumental breaks.
-  function schedule(words) {
-    // Real word timings, when the lyrics have them.
-    if (line?.words?.length) {
-      return line.words.map((word, i) => ({
-        start: word.timeMs - line.startMs,
-        length: Math.max((line.words[i + 1]?.timeMs ?? Math.min(line.endMs, word.timeMs + 700)) - word.timeMs, 1),
-      }));
-    }
-    const beats = words.map((word) => {
-      const bare = word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-      const vowels = bare.match(/[aeiouyàáâäãåæèéêëìíîïòóôöõøùúûü]+/g);
-      const count = vowels ? vowels.length : Math.max(1, bare.length * 0.45);
+    const raw = (line.text ?? "").trim();
+    if (!raw || !hasWordChar(raw)) return [];
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return [];
+    const beats = tokens.map((word) => {
+      const bare = bareText(word).toLowerCase();
+      const vowels = bare.match(/[aeiouyàáâäãåæèéêëìíîïòóôöõøùúûü]+/gi);
+      const count = vowels ? vowels.length : Math.max(1, [...bare].length * 0.45);
       return count + 0.35 + (/[,.;:!?…]$/.test(word) ? 0.6 : 0);
     });
-    const total = beats.reduce((sum, beat) => sum + beat, 0);
-    const room = line ? (line.endMs - line.startMs) * 0.96 : Infinity;
-    const span = Math.max(1, Math.min(room, total * 390 + 300));
+    const total = beats.reduce((sum, b) => sum + b, 0);
+    const room = Math.max(250, (endMs - startMs) * 0.94);
+    const span = Math.min(room, total * 390 + 300);
     let used = 0;
-    return beats.map((beat) => {
-      const start = (used / total) * span;
-      used += beat;
-      return { start, length: (beat / total) * span };
+    return tokens.map((text, i) => {
+      const wordStart = startMs + (used / total) * span;
+      used += beats[i];
+      return { text, startMs: wordStart };
     });
   }
 
-  function sungIndex(words) {
-    if (reduced.matches) return words.length - 1;
-    const elapsed = line.positionMs - line.startMs + (line.playing ? performance.now() - receivedAt : 0);
-    return Math.max(schedule(words).findLastIndex((word) => word.start <= elapsed), 0);
+  function pickEmphasis(words) {
+    const maxLarge = words.length < 4 ? 0 : words.length < 10 ? 1 : 2;
+    if (maxLarge === 0) return words.map(() => "small");
+    const candidates = words
+      .map((word, index) => {
+        const bare = bareText(word.text);
+        const len = [...bare].length;
+        const minLen = isCjkLike(bare) ? 2 : 4;
+        if (!bare || len < minLen || STOP_WORDS.has(bare.toLowerCase())) return null;
+        if (word.dur < 650) return null;
+        const score = Math.min(word.dur, 1800) * 0.65 + Math.min(len, 10) * 90;
+        return score >= 650 ? { index, score } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score);
+
+    const tiers = words.map(() => "small");
+    const chosen = [];
+    for (const candidate of candidates) {
+      if (chosen.length >= maxLarge) break;
+      if (chosen.some((idx) => Math.abs(idx - candidate.index) < 3)) continue;
+      chosen.push(candidate.index);
+      tiers[candidate.index] = "large";
+    }
+    return tiers;
   }
 
-  function update() {
-    // Only real lyrics make stars: during intros and pauses the cover stands alone.
-    const spoken = line?.words?.map((word) => word.text) ?? (line?.text ?? "").split(/\s+/);
-    const words = spoken.filter((word) => line?.words || /[\p{L}\p{N}]/u.test(word));
-    if (words.length === 0) {
-      if (figure) leaving = { figure, since: performance.now() };
-      figure = null;
+  // Group consecutive lyric lines into constellations of up to MAX_GROUP_WORDS.
+  // Breaks on instrumental lines, pauses > LINE_GAP_BREAK_MS, or when adding
+  // the next line would overflow MAX_GROUP_WORDS.
+  function buildGroups(rawLines) {
+    const lineChunks = [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const line = rawLines[i];
+      const text = (line?.text ?? "").trim();
+      const lineStart = line?.timeMs ?? 0;
+      const nextLineStart = rawLines[i + 1]?.timeMs ?? lineStart + 4000;
+      if (!text || !hasWordChar(text)) continue;
+      const extracted = extractLineWords(line, nextLineStart);
+      if (!extracted.length) continue;
+      // Split very long single lines into balanced chunks of at most MAX_GROUP_WORDS.
+      if (extracted.length <= MAX_GROUP_WORDS) {
+        lineChunks.push({ words: extracted, lineStart, lineEnd: nextLineStart });
+      } else {
+        const parts = Math.ceil(extracted.length / MAX_GROUP_WORDS);
+        const per = Math.ceil(extracted.length / parts);
+        for (let p = 0; p < extracted.length; p += per) {
+          const slice = extracted.slice(p, p + per);
+          const sliceEnd = extracted[p + per]?.startMs ?? nextLineStart;
+          lineChunks.push({ words: slice, lineStart: slice[0].startMs, lineEnd: sliceEnd });
+        }
+      }
+    }
+
+    const packed = [];
+    for (const chunk of lineChunks) {
+      const lastGroup = packed.at(-1);
+      const canMerge =
+        lastGroup &&
+        lastGroup.words.length + chunk.words.length <= MAX_GROUP_WORDS &&
+        chunk.words[0].startMs >= lastGroup.words.at(-1).startMs &&
+        chunk.words[0].startMs - lastGroup.lineEnd <= LINE_GAP_BREAK_MS &&
+        chunk.words[0].startMs - lastGroup.words.at(-1).startMs <= 2200;
+      if (canMerge) {
+        lastGroup.words.push(...chunk.words);
+        lastGroup.lineEnd = chunk.lineEnd;
+      } else {
+        packed.push({ words: [...chunk.words], lineStart: chunk.lineStart, lineEnd: chunk.lineEnd });
+      }
+    }
+
+    // First compute each group's firstBirthMs so the previous group knows when to cut.
+    const firstBirths = packed.map((g) => {
+      const firstS = g.words[0].startMs;
+      const firstNext = g.words[1]?.startMs ?? g.lineEnd;
+      const firstDur = Math.max(firstNext - firstS, 120);
+      return Math.max(0, firstS - Math.min(LEAD_MAX_MS, Math.max(80, firstDur * 0.5)));
+    });
+
+    return packed.map((g, gi) => {
+      const nextGroupFirstBirth = firstBirths[gi + 1] ?? Infinity;
+      const words = [];
+      for (let i = 0; i < g.words.length; i += 1) {
+        const S = g.words[i].startMs;
+        const isLast = i === g.words.length - 1;
+        const nextS = isLast ? Math.min(g.lineEnd, S + 2200) : g.words[i + 1].startMs;
+        const dur = Math.max(nextS - S, 120);
+        const gapAfter = isLast
+          ? (Number.isFinite(nextGroupFirstBirth) ? nextGroupFirstBirth - S : 2600)
+          : nextS - S;
+        const hasPauseAfter = gapAfter > (isLast ? 2200 : 1600);
+        const endMs = hasPauseAfter ? S + Math.min(dur * 0.72, 1300) : S + dur;
+        const lead = i === 0
+          ? Math.min(LEAD_MAX_MS, Math.max(80, dur * 0.5))
+          : clamp(dur * 0.22, LEAD_MIN_MS, LEAD_MAX_MS);
+        let birthMs = i === 0 ? Math.max(0, S - lead) : Math.max(S - lead, words[i - 1].startMs + 40);
+        birthMs = Math.min(birthMs, S);
+        if (i > 0) birthMs = Math.max(birthMs, words[i - 1].birthMs);
+        const drawMs = clamp(endMs - birthMs, DRAW_MIN_MS, DRAW_MAX_MS);
+        const finishMs = hasPauseAfter
+          ? endMs + LINGER_PAUSE_MS
+          : isLast
+            ? nextGroupFirstBirth
+            : Math.min(nextS + OVERLAP_MS, endMs + LINGER_PAUSE_MS);
+        words.push({
+          text: g.words[i].text,
+          startMs: S,
+          endMs,
+          birthMs,
+          drawMs,
+          finishMs,
+          dur,
+          tier: "small",
+        });
+      }
+      const tiers = pickEmphasis(words);
+      for (let i = 0; i < words.length; i += 1) words[i].tier = tiers[i];
+      const lastFinish = words.at(-1).finishMs;
+      const clearAtMs = Number.isFinite(nextGroupFirstBirth) && nextGroupFirstBirth - lastFinish <= LONG_SILENCE_CLEAR_MS
+        ? nextGroupFirstBirth
+        : Math.min(nextGroupFirstBirth, lastFinish + LONG_SILENCE_CLEAR_MS);
+      return {
+        key: `${gi}|${Math.round(words[0].startMs)}|${words.map((word) => word.text).join(" ")}`,
+        words,
+        firstBirthMs: words[0].birthMs,
+        clearAtMs,
+      };
+    });
+  }
+
+  function activeGroupsList() {
+    if (groups.length) return groups;
+    if (!currentLine?.text || !hasWordChar(currentLine.text)) return [];
+    const key = `${currentLine.startMs}|${currentLine.endMs}|${currentLine.text}|${currentLine.words?.length ?? 0}`;
+    if (key !== fallbackKey) {
+      fallbackKey = key;
+      fallbackGroups = buildGroups([
+        { timeMs: currentLine.startMs, text: currentLine.text, words: currentLine.words },
+        { timeMs: currentLine.endMs, text: "" },
+      ]);
+      // Ensure the single fallback line stays visible up to endMs + grace.
+      if (fallbackGroups.length) {
+        const last = fallbackGroups[fallbackGroups.length - 1];
+        last.clearAtMs = Math.max(last.clearAtMs, (currentLine.endMs ?? 0) + 1200);
+      }
+    }
+    return fallbackGroups;
+  }
+
+  function setFont(ctx, weight, size, trackingEm) {
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = trackingEm ? `${trackingEm}em` : "0px";
+  }
+
+  function rectsOverlap(a, b, pad = 4) {
+    return (
+      a.x1 - pad < b.x2 + pad &&
+      a.x2 + pad > b.x1 - pad &&
+      a.y1 - pad < b.y2 + pad &&
+      a.y2 + pad > b.y1 - pad
+    );
+  }
+
+  function overlapArea(a, b, pad = 4) {
+    const ox = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) + pad * 2);
+    const oy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) + pad * 2);
+    return ox * oy;
+  }
+
+  // Compute deterministic star coordinates and label boxes inside the center
+  // band, keeping every label on screen and free of collisions.
+  function layoutGroup(group, ctx, w, h) {
+    const cacheKey = `${group.key}|${Math.round(w)}x${Math.round(h)}`;
+    if (layoutCache.key === cacheKey && layoutCache.data) return layoutCache.data;
+
+    const span = Math.min(w, h * 1.6);
+    const padX = Math.max(16, w * 0.035);
+    const topLimit = Math.max(24, h * 0.14);
+    const bottomLimit = h - Math.max(78, h * 0.12);
+    const starDoneSmall = Math.max(4.5, span * 0.009);
+    const starDoneLarge = Math.max(7, span * 0.0145);
+    const starPeakSmall = Math.max(6, span * 0.012);
+    const starPeakLarge = Math.max(10.5, span * 0.0225);
+
+    const xMin = Math.min(Math.max(padX + 18, w * 0.17), w * 0.45);
+    const xMax = Math.max(Math.min(w - padX - 18, w * 0.85), w * 0.55);
+    const yMin = Math.min(Math.max(topLimit + h * 0.08, h * 0.36), h * 0.48);
+    const yMax = Math.max(Math.min(bottomLimit - h * 0.08, h * 0.72), h * 0.56);
+
+    function solve(scaleFactor) {
+      const next = random(group.key);
+      const nodes = [];
+      const doneRects = [];
+      const starRects = [];
+      const maxSingleW = Math.max(80, w - padX * 2 - 8);
+      let hadDoneOverlap = false;
+
+      // Measure every word at this scaleFactor first.
+      const metrics = group.words.map((word) => {
+        const isLarge = word.tier === "large";
+        const baseActive = isLarge ? Math.max(24, h * 0.112 * scaleFactor) : Math.max(14, h * 0.050 * scaleFactor);
+        const activeWeight = 700;
+        const doneWeight = isLarge ? 500 : 600;
+        const activeTrack = isLarge ? -0.02 : -0.01;
+        const doneTrack = isLarge ? -0.015 : -0.005;
+
+        setFont(ctx, activeWeight, baseActive, activeTrack);
+        const measured = Math.max(ctx.measureText(word.text).width, 1);
+        const capW = isLarge ? Math.min(maxSingleW, Math.max(w * 0.44, 180)) : maxSingleW;
+        const fit = measured > capW ? capW / measured : 1;
+        const activeSize = Math.max(11, baseActive * fit);
+        const doneSize = Math.max(9.5, activeSize * (isLarge ? 0.57 : 0.58));
+
+        setFont(ctx, activeWeight, activeSize, activeTrack);
+        const activeW = ctx.measureText(word.text).width;
+        setFont(ctx, doneWeight, doneSize, doneTrack);
+        const doneW = ctx.measureText(word.text).width;
+
+        const doneR = isLarge ? starDoneLarge : starDoneSmall;
+        const peakR = isLarge ? starPeakLarge : starPeakSmall;
+        const gapActive = Math.max(activeSize * 0.95 + peakR * 0.55, (isLarge ? h * 0.155 : h * 0.060) * scaleFactor * fit);
+        const gapDone = Math.max(doneSize * 0.9 + doneR * 0.7, (isLarge ? h * 0.088 : h * 0.037) * scaleFactor * fit);
+
+        return {
+          isLarge,
+          activeSize,
+          doneSize,
+          activeWeight,
+          doneWeight,
+          activeTrack,
+          doneTrack,
+          activeW,
+          doneW,
+          doneR,
+          peakR,
+          gapActive,
+          gapDone,
+        };
+      });
+
+      function placeLabel(px, py, m) {
+        let side = py < h * 0.54 ? 1 : -1;
+        const activeBoxH = m.activeSize * 1.18;
+        const doneBoxH = m.doneSize * 1.18;
+        // Flip side if the preferred side would push the active label out of bounds.
+        const prefTop = py + side * m.gapActive - activeBoxH / 2;
+        const prefBottom = py + side * m.gapActive + activeBoxH / 2;
+        if (prefTop < topLimit || prefBottom > bottomLimit) {
+          const altSide = -side;
+          const altTop = py + altSide * m.gapActive - activeBoxH / 2;
+          const altBottom = py + altSide * m.gapActive + activeBoxH / 2;
+          if (altTop >= topLimit && altBottom <= bottomLimit) side = altSide;
+        }
+        const halfA = m.activeW / 2;
+        const halfD = m.doneW / 2;
+        const labelXActive = clamp(px, padX + halfA, Math.max(padX + halfA, w - padX - halfA));
+        const labelXDone = clamp(px, padX + halfD, Math.max(padX + halfD, w - padX - halfD));
+        const labelYActive = clamp(
+          py + side * m.gapActive,
+          topLimit + activeBoxH / 2,
+          Math.max(topLimit + activeBoxH / 2, bottomLimit - activeBoxH / 2),
+        );
+        const labelYDone = clamp(
+          py + side * m.gapDone,
+          topLimit + doneBoxH / 2,
+          Math.max(topLimit + doneBoxH / 2, bottomLimit - doneBoxH / 2),
+        );
+        const activeRect = {
+          x1: labelXActive - halfA,
+          x2: labelXActive + halfA,
+          y1: labelYActive - activeBoxH / 2,
+          y2: labelYActive + activeBoxH / 2,
+        };
+        const doneRect = {
+          x1: labelXDone - halfD,
+          x2: labelXDone + halfD,
+          y1: labelYDone - doneBoxH / 2,
+          y2: labelYDone + doneBoxH / 2,
+        };
+        return { side, labelXActive, labelYActive, labelXDone, labelYDone, activeRect, doneRect };
+      }
+
+      const targetMin = w * 0.14;
+      const targetMax = w * 0.36;
+      const starPad = Math.max(10, span * 0.015);
+      let prevDirY = next() < 0.5 ? -1 : 1;
+
+      function scoreCandidate(px, py, m, index) {
+        const placed = placeLabel(px, py, m);
+        const sRect = { x1: px - m.doneR, x2: px + m.doneR, y1: py - m.doneR, y2: py + m.doneR };
+        let donePen = 0;
+        let activePen = 0;
+        let starPen = 0;
+        for (let j = 0; j < nodes.length; j += 1) {
+          if (rectsOverlap(placed.doneRect, doneRects[j], 5)) donePen += overlapArea(placed.doneRect, doneRects[j], 5) + 800;
+          if (rectsOverlap(placed.doneRect, starRects[j], 4)) starPen += overlapArea(placed.doneRect, starRects[j], 4) + 500;
+          if (rectsOverlap(sRect, doneRects[j], 4)) starPen += overlapArea(sRect, doneRects[j], 4) + 500;
+          const sd = Math.hypot(px - nodes[j].x, py - nodes[j].y);
+          if (sd < m.doneR + nodes[j].m.doneR + starPad) starPen += 1200;
+          if (rectsOverlap(placed.activeRect, doneRects[j], 4)) activePen += overlapArea(placed.activeRect, doneRects[j], 4) + 120;
+        }
+        // Keep consecutive active labels apart so crossfade handovers stay clean.
+        if (index > 0 && rectsOverlap(placed.activeRect, nodes[index - 1].activeRect, 6)) {
+          activePen += overlapArea(placed.activeRect, nodes[index - 1].activeRect, 6) + 250;
+        }
+        // Avoid the label overlapping its own star when heavily clamped on tiny screens.
+        if (rectsOverlap(placed.doneRect, sRect, 2)) starPen += 900;
+
+        let shapePen = 0;
+        if (index === 0) {
+          const dx = Math.abs(px - w * 0.44) / Math.max(w, 1);
+          const dy = Math.abs(py - h * 0.50) / Math.max(h, 1);
+          shapePen += (dx * 0.8 + dy * 1.4) * 180;
+        } else {
+          const prev = nodes[index - 1];
+          const d = Math.hypot(px - prev.x, py - prev.y);
+          if (d < targetMin) shapePen += ((targetMin - d) / Math.max(targetMin, 1)) * 260;
+          else if (d > targetMax) shapePen += ((d - targetMax) / Math.max(targetMax, 1)) * 180;
+          // Favor vertical zigzag alternation across the band.
+          const dy = py - prev.y;
+          if (Math.sign(dy) === prevDirY && Math.abs(dy) > h * 0.04) shapePen += 100;
+          if (Math.abs(dy) < h * 0.06) shapePen += 70;
+        }
+
+        // Strongly prioritize zero finished-label / star overlap, then active clearance, then zigzag feel.
+        return {
+          placed,
+          sRect,
+          donePen,
+          cost: donePen * 100 + starPen * 40 + activePen * 2 + shapePen,
+        };
+      }
+
+      for (let i = 0; i < group.words.length; i += 1) {
+        const m = metrics[i];
+        let best = null;
+        for (let attempt = 0; attempt < 64; attempt += 1) {
+          let px;
+          let py;
+          if (i === 0) {
+            px = xMin + (0.18 + next() * 0.64) * (xMax - xMin);
+            py = yMin + (0.2 + next() * 0.6) * (yMax - yMin);
+          } else {
+            const prev = nodes[i - 1];
+            const dist = targetMin + next() * (targetMax - targetMin);
+            const flip = next() < 0.78 ? -prevDirY : prevDirY;
+            let horizDir = next() < 0.5 ? 1 : -1;
+            if (prev.x > w * 0.72 && next() < 0.75) horizDir = -1;
+            else if (prev.x < w * 0.28 && next() < 0.75) horizDir = 1;
+            const spread = 0.28 + next() * 0.88;
+            px = clamp(prev.x + horizDir * Math.cos(spread) * dist, xMin, xMax);
+            py = clamp(prev.y + flip * Math.sin(spread) * dist * 0.85, yMin, yMax);
+            if (attempt > 36) {
+              // Broaden across the whole band if the local neighborhood is crowded.
+              px = xMin + next() * (xMax - xMin);
+              py = yMin + next() * (yMax - yMin);
+            }
+          }
+          const scored = scoreCandidate(px, py, m, i);
+          if (!best || scored.cost < best.cost) best = { px, py, ...scored };
+          if (scored.donePen === 0 && scored.cost < 140) break;
+        }
+
+        // Deterministic grid fallback if random attempts still hit an overlap.
+        if (best.donePen > 0) {
+          const cols = 10;
+          const rows = 6;
+          for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+              const px = xMin + (c / Math.max(cols - 1, 1)) * (xMax - xMin);
+              const py = yMin + (r / Math.max(rows - 1, 1)) * (yMax - yMin);
+              const scored = scoreCandidate(px, py, m, i);
+              if (scored.cost < best.cost) best = { px, py, ...scored };
+            }
+          }
+        }
+
+        if (best.donePen > 0) hadDoneOverlap = true;
+        if (i > 0) {
+          const dy = best.py - nodes[i - 1].y;
+          if (Math.abs(dy) > 4) prevDirY = Math.sign(dy);
+        }
+        nodes.push({ word: group.words[i], x: best.px, y: best.py, m, ...best.placed });
+        doneRects.push(best.placed.doneRect);
+        starRects.push(best.sRect);
+      }
+
+      return { nodes, hadDoneOverlap };
+    }
+
+    let result = solve(1);
+    for (let s = 0; s < 3 && result.hadDoneOverlap; s += 1) {
+      result = solve(0.84 ** (s + 1));
+    }
+    setFont(ctx, 400, 12, 0);
+    layoutCache = { key: cacheKey, data: result.nodes };
+    return result.nodes;
+  }
+
+  // Concave upright 4-point sparkle with N/E/S/W tips and no rotation.
+  function sparkle(ctx, x, y, r) {
+    if (r <= 0.15) return;
+    if (r < 2.2) {
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(r, 1), 0, Math.PI * 2);
+      ctx.fill();
       return;
     }
-    let index = Math.min(sungIndex(words), words.length - 1);
-    // Long lines are shown as several figures in turn.
-    const page = Math.floor(index / PER_FIGURE);
-    const shown = words.slice(page * PER_FIGURE, (page + 1) * PER_FIGURE);
-    index -= page * PER_FIGURE;
-    const key = `${line.startMs}|${shown.join(" ")}`;
-    const now = performance.now();
-    if (key !== figure?.key) {
-      if (figure) leaving = { figure, since: now };
-      const first = page * PER_FIGURE;
-      figure = { key, words: shown, points: layout(shown), born: [], times: schedule(words).slice(first, first + PER_FIGURE) };
-    }
-    // Words that have been sung stay; seeking back removes the later ones.
-    figure.born.length = Math.min(figure.born.length, index + 1);
-    if (figure.born.length <= index) beat.drive = 1;
-    while (figure.born.length <= index) {
-      figure.born.push(reduced.matches ? 0 : now - (figure.born.length < index ? APPEAR_MS : 0));
-    }
-  }
-
-  // Draws a three-part bent line from a to b, up to the given fraction.
-  function connect(ctx, a, b, share) {
-    const dx = b.x - a.x;
-    const mid = a.y + (b.y - a.y) * b.bend;
-    const path = b.bend ? [a, { x: a.x + dx * 0.28, y: mid }, { x: a.x + dx * 0.66, y: mid }, b] : [a, b];
-    const lengths = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.y - path[i].y));
-    let left = lengths.reduce((sum, length) => sum + length, 0) * share;
+    const c = r * 0.08;
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    for (let i = 0; i < lengths.length && left > 0; i += 1) {
-      const part = Math.min(left / Math.max(lengths[i], 1), 1);
-      ctx.lineTo(path[i].x + (path[i + 1].x - path[i].x) * part, path[i].y + (path[i + 1].y - path[i].y) * part);
-      left -= lengths[i];
-    }
-    ctx.stroke();
-  }
-
-  // Four-point twinkle on the word being sung.
-  function sparkle(ctx, x, y, size) {
-    ctx.beginPath();
-    for (let point = 0; point < 8; point += 1) {
-      const angle = (point * Math.PI) / 4;
-      const reach = point % 2 ? size * 0.18 : size;
-      ctx.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
-    }
+    ctx.moveTo(x, y - r);
+    ctx.quadraticCurveTo(x + c, y - c, x + r, y);
+    ctx.quadraticCurveTo(x + c, y + c, x, y + r);
+    ctx.quadraticCurveTo(x - c, y + c, x - r, y);
+    ctx.quadraticCurveTo(x - c, y - c, x, y - r);
+    ctx.closePath();
     ctx.fill();
   }
 
-  const BIG = 1.28; // The sung word, against the plain size.
+  function drawStarGlow(ctx, x, y, radius, alpha) {
+    if (alpha <= 0.004 || radius <= 1) return;
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    halo.addColorStop(0, `rgba(218, 208, 236, ${(0.34 * alpha).toFixed(3)})`);
+    halo.addColorStop(0.5, `rgba(196, 182, 224, ${(0.14 * alpha).toFixed(3)})`);
+    halo.addColorStop(1, "rgba(196, 182, 224, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // A word drawn once, large, then only scaled and moved. Text drawn afresh in a
-  // slightly new place each frame snaps to whole pixels and trembles.
-  function sprite(word, size, k, soft) {
-    const canvas = document.createElement("canvas");
-    const on = canvas.getContext("2d");
-    const font = `600 ${size * BIG}px ${FONT}`;
-    on.font = font;
-    const width = on.measureText(word).width;
-    const pad = size * 0.8;
-    const [wide, high] = [width + pad * 2, size * BIG * 1.5 + pad * 2];
-    [canvas.width, canvas.height] = [Math.ceil(wide * k), Math.ceil(high * k)];
-    on.scale(k, k);
-    on.font = font;
-    on.fillStyle = "#fff";
-    const base = pad + size * BIG * 1.05;
-    on.shadowColor = soft ? "#fff" : "rgba(0,0,0,0.7)";
-    on.shadowBlur = (soft ? size * 0.16 : size * 0.3) * k;
-    if (soft) {
-      // Only the shadow is kept: the word itself is put off the canvas.
-      on.shadowOffsetX = 4000;
-      on.fillText(word, pad - 4000 / k, base);
-    } else {
-      on.fillText(word, pad, base);
+  function drawConstellation(ctx, w, h) {
+    const list = activeGroupsList();
+    if (!list.length) return;
+    const songNowMs = songPosMs + (songPlaying ? Math.max(0, performance.now() - posAt) : 0);
+
+    // Pick the group active right now; hard cut on clearAtMs.
+    let group = null;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (songNowMs >= list[i].firstBirthMs) {
+        if (songNowMs < list[i].clearAtMs) group = list[i];
+        break;
+      }
     }
-    return { canvas, width, wide, high, base };
-  }
+    if (!group) {
+      if (reduced.matches) group = list.find((g) => songNowMs <= g.clearAtMs) ?? null;
+      if (!group) return;
+    }
 
-  // Draws a sprite with its middle at x and its baseline at y.
-  function stamp(ctx, art, x, y, scale, alpha) {
-    if (alpha <= 0.004) return;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(art.canvas, x - (art.wide * scale) / 2, y - art.base * scale, art.wide * scale, art.high * scale);
-  }
+    const nodes = layoutGroup(group, ctx, w, h);
+    if (!nodes.length) return;
 
-  function drawFigure(ctx, w, h, shape, alpha) {
-    const top = h * 0.23;
-    const height = Math.max(h * 0.8 - top - 40, 120);
-    const count = shape.born.length;
-    if (count === 0) return;
-    const now = performance.now();
-    // A new figure eases in from a little to one side; an old one eases away.
     const still = reduced.matches;
-    const enter = still ? 0 : (1 - ease((now - shape.born[0]) / 1100)) * w * 0.028;
-    const exit = still ? 0 : (1 - alpha) * -w * 0.025;
-    const points = shape.points.map((p) => ({
-      x: p.x * w + view.x * w + enter + exit,
-      y: top + p.y * height + view.y * h,
-      bend: p.bend,
-    }));
-    const size = Math.max(22, Math.min(w * 0.03, h * 0.052, 60));
-    const k = Math.min(ctx.getTransform().a, 2);
-    const key = `${size.toFixed(1)}:${k}`;
-    if (shape.sized !== key) [shape.sized, shape.art] = [key, []];
-    const shown = shape.born.map((born) => ease((now - born) / APPEAR_MS));
-    // How far back each word is, growing smoothly as later ones arrive.
-    const ages = shown.map((_, i) => shown.slice(i + 1).reduce((sum, one) => sum + one, 0));
+    const visible = [];
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      if (!still && songNowMs < node.word.birthMs) break;
+      visible.push(node);
+    }
+    if (!visible.length) return;
+
+    // Trigger the subtle ripple tied to the edge as each new word appears.
+    const latestIdx = visible.length - 1;
+    const bornKey = `${group.key}:${latestIdx}`;
+    if (bornKey !== lastBornKey) {
+      lastBornKey = bornKey;
+      if (songPlaying && !still) beat.drive = 1;
+    }
 
     ctx.save();
-    ctx.strokeStyle = "#eef1ff";
-    ctx.lineWidth = 1.3;
-    for (let i = 1; i < count; i += 1) {
-      ctx.globalAlpha = alpha * Math.max(0.72 - ages[i] * 0.09, 0.26);
-      connect(ctx, points[i - 1], points[i], 1);
-    }
-    // The line runs ahead, arriving as the next word is sung.
-    if (count < points.length && !still) {
-      const run = clamp((now - shape.born[count - 1]) / shape.times[count - 1].length);
-      ctx.globalAlpha = alpha * 0.72;
-      connect(ctx, points[count - 1], points[count], run * run * (3 - 2 * run));
-    }
-    for (let i = 0; i < count; i += 1) {
-      const fresh = shown[i];
-      if (fresh <= 0) continue;
-      const age = ages[i];
-      const near = clamp(age); // 0 while sung, 1 once the next word has come.
-      const { x, y } = points[i];
-      const art = (shape.art[i] ??= { sharp: sprite(shape.words[i], size, k, false), soft: sprite(shape.words[i], size, k, true) });
-      const scale = (1 - near) * (0.86 + 0.14 * fresh) + near * (0.78 / BIG);
-      const strength = alpha * fresh * (age < 1 ? 1 - age * 0.3 : Math.max(0.7 - (age - 1) * 0.2, 0.24));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineCap = "butt";
 
-      ctx.fillStyle = "#fff";
-      ctx.shadowColor = "#cfe0ff";
-      ctx.shadowBlur = 6 + 14 * (1 - near);
-      ctx.globalAlpha = strength;
-      sparkle(ctx, x, y, 4 + 6 * (1 - near) * fresh);
-      ctx.shadowBlur = 0;
-
-      // Held clear of the sides by its largest width, so it does not shift as it shrinks.
-      const half = art.sharp.width / 2;
-      const middle = Math.min(Math.max(x, half + 16), Math.max(w - half - 16, half + 16));
-      // Above the star in the upper half of the figure, below it in the lower.
-      const rise = shape.points[i].y < 0.5 ? -size * 0.6 : size * 1.2;
-      const blurred = clamp(age - 1);
-      const down = y + rise + (1 - fresh) * size * 0.18;
-      stamp(ctx, art.sharp, middle, down, scale, strength * (1 - blurred));
-      stamp(ctx, art.soft, middle, down, scale, strength * blurred);
+    // 1. Hairlines (behind stars and labels), star centre to star centre.
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i < visible.length; i += 1) {
+      const a = visible[i - 1];
+      const b = visible[i];
+      const p = still ? 1 : easeOutCubic((songNowMs - b.word.birthMs) / b.word.drawMs);
+      if (p <= 0) continue;
+      const finishMix = still
+        ? (i === visible.length - 1 ? 0 : 1)
+        : clamp((songNowMs - b.word.finishMs) / CROSSFADE_MS);
+      const lineAlpha = 0.48 + (0.22 - 0.48) * finishMix;
+      ctx.strokeStyle = `rgba(222, 218, 232, ${lineAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p);
+      ctx.stroke();
     }
+
+    // 2. Stars (active halos + crisp upright 4-point sparkles).
+    for (let i = 0; i < visible.length; i += 1) {
+      const node = visible[i];
+      const { word, x, y, m } = node;
+      const finishMix = still
+        ? (i === visible.length - 1 ? 0 : 1)
+        : clamp((songNowMs - word.finishMs) / CROSSFADE_MS);
+
+      if (finishMix < 1) {
+        const endRef = Number.isFinite(word.finishMs) ? word.finishMs : word.endMs + LINGER_PAUSE_MS;
+        const lifeSpan = Math.max(endRef - word.birthMs, 200);
+        const u = still ? 0.75 : clamp((songNowMs - word.birthMs) / lifeSpan);
+        // Fast initial swell peaking at ~75% of active life, then receding slightly.
+        const swell = u <= 0.75
+          ? 0.14 + 0.86 * easeOutCubic(u / 0.75)
+          : 1 - 0.16 * ((u - 0.75) / 0.25);
+        const activeR = m.peakR * swell;
+        const entryAge = still ? 1000 : Math.max(0, songNowMs - word.birthMs);
+        const haloPulse = still ? 0.35 : 1 - 0.45 * clamp((entryAge - 180) / 360);
+        const haloAlpha = (1 - finishMix) * haloPulse;
+        if (!still) drawStarGlow(ctx, x, y, Math.max(activeR * 1.75, 8), haloAlpha);
+        ctx.fillStyle = "#c0b9cd";
+        ctx.globalAlpha = (1 - finishMix) * 0.62;
+        sparkle(ctx, x, y, activeR);
+      }
+
+      if (finishMix > 0) {
+        ctx.fillStyle = "#dad7e1";
+        ctx.globalAlpha = finishMix * 0.64;
+        sparkle(ctx, x, y, m.doneR);
+      }
+    }
+
+    // 3. Labels: finished dim copies first, then active bright copies on top.
+    for (let i = 0; i < visible.length; i += 1) {
+      const node = visible[i];
+      const { word, m } = node;
+      const finishMix = still
+        ? (i === visible.length - 1 ? 0 : 1)
+        : clamp((songNowMs - word.finishMs) / CROSSFADE_MS);
+      if (finishMix <= 0.004) continue;
+      setFont(ctx, m.doneWeight, m.doneSize, m.doneTrack);
+      ctx.globalAlpha = finishMix * (m.isLarge ? 0.56 : 0.54);
+      ctx.shadowColor = "rgba(0, 0, 0, 0.32)";
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = m.isLarge ? "#e3dced" : "#d8d5df";
+      ctx.fillText(word.text, node.labelXDone, node.labelYDone);
+    }
+
+    for (let i = 0; i < visible.length; i += 1) {
+      const node = visible[i];
+      const { word, m } = node;
+      const textIn = still ? 1 : clamp((songNowMs - word.startMs) / TEXT_IN_MS);
+      const finishMix = still
+        ? (i === visible.length - 1 ? 0 : 1)
+        : clamp((songNowMs - word.finishMs) / CROSSFADE_MS);
+      const activeAlpha = textIn * (1 - finishMix);
+      if (activeAlpha <= 0.004) continue;
+      setFont(ctx, m.activeWeight, m.activeSize, m.activeTrack);
+      ctx.globalAlpha = activeAlpha;
+      ctx.shadowColor = "rgba(190, 158, 248, 0.48)";
+      ctx.shadowBlur = m.activeSize * 0.16;
+      ctx.fillStyle = "#ede4fa";
+      ctx.fillText(word.text, node.labelXActive, node.labelYActive);
+    }
+
     ctx.restore();
   }
 
@@ -428,7 +878,7 @@
 
   // A thin lit line around the screen, like the laptop's edge in the reference.
   function rim(ctx, w, h, time) {
-    const breathe = line?.playing && !reduced.matches ? 0.85 + 0.15 * Math.sin(time * 3) : 0.85;
+    const breathe = linePlaying && !reduced.matches ? 0.85 + 0.15 * Math.sin(time * 3) : 0.85;
     ctx.save();
     ctx.beginPath();
     // Windows rounds the window's own corners by about this much.
@@ -444,16 +894,9 @@
   }
 
   function draw(ctx, w, h, time) {
-    update();
     pulse();
-    glide(time);
     backdrop(ctx, w, h, time);
-    if (leaving) {
-      const gone = (performance.now() - leaving.since) / FADE_MS;
-      if (gone >= 1 || reduced.matches) leaving = null;
-      else drawFigure(ctx, w, h, leaving.figure, 1 - ease(gone));
-    }
-    if (figure) drawFigure(ctx, w, h, figure, 1);
+    drawConstellation(ctx, w, h);
   }
 
   window.VinylScenes = Object.assign(window.VinylScenes || {}, { constellation: draw });
