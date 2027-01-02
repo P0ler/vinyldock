@@ -9,9 +9,10 @@
     ["halo", "Halo"],
     ["orbit", "Orbit"],
     ["blueprint", "Blueprint"],
+    ["grid", "Grid"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["kinetic", "constellation", "luna", "rainy", "halo", "orbit", "blueprint"]);
+  const SMOOTH = new Set(["kinetic", "constellation", "luna", "rainy", "halo", "orbit", "blueprint", "grid"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -78,6 +79,12 @@
       lines("M32 62h42", "#ffffff26", 8) +
       `<rect x="54" y="77" width="9" height="9" rx="2" fill="#ffffff55"/>` +
       lines("M67 82h20", "#ffffffe6", 2.5) + lines("M89 82h17", "#ffffff38", 2.5),
+    grid: `<defs><radialGradient id="vd-gp" cx="50%" cy="50%" r="72%"><stop offset="0%" stop-color="#c99df4"/><stop offset="48%" stop-color="#7c61ba"/><stop offset="100%" stop-color="#1f2138"/></radialGradient></defs>` +
+      `<rect width="160" height="90" fill="url(#vd-gp)"/>` +
+      lines("M0 24Q80 12 160 24M0 45Q80 45 160 45M0 66Q80 78 160 66", "#1a1348", 1, 'opacity="0.65"') +
+      lines("M32 0Q18 45 32 90M64 0Q58 45 64 90M96 0Q102 45 96 90M128 0Q142 45 128 90", "#1a1348", 1, 'opacity="0.65"') +
+      `<text x="80" y="54" text-anchor="middle" font-family="Montserrat,sans-serif" font-size="24" font-weight="800" fill="#5f0c11">ROaD</text>` +
+      `<text x="36" y="29" text-anchor="middle" font-family="Montserrat,sans-serif" font-size="11" font-weight="700" fill="#030308" transform="rotate(-10 36 29)">The</text>`,
   };
 
   function card([id, label]) {
