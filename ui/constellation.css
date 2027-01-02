@@ -37,7 +37,7 @@ body[data-theme="constellation"] {
   #vd-open, #st-open, #vd-share-open { transition: opacity 0.4s; }
 }
 
-/* The "sd-idle" class is set by stardust/idle.js after the pointer rests. */
+/* The "sd-idle" class is set by idle.js after the pointer rests. */
 body[data-theme="constellation"].sd-idle { cursor: none; }
 body[data-theme="constellation"].sd-idle :is(main, #vd-open, #st-open, #vd-share-open):not(:focus-visible, :has(:focus-visible)) {
   opacity: 0;

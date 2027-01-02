@@ -64,34 +64,6 @@
   art.addEventListener("load", pick);
   pick();
 
-  // The level at a place along a side: bass in the middle, treble at the ends.
-  function at(u) {
-    const spot = Math.abs(u - 0.5) * 2 * (BANDS - 1);
-    const i = Math.floor(spot);
-    const part = spot - i;
-    return levels[i] * (1 - part) + levels[Math.min(i + 1, BANDS - 1)] * part;
-  }
-
-  // Each theme draws one side, along the top of a rotated frame: `length` wide,
-  // reaching at most about `depth` inwards. `seed` differs from side to side.
-  const taper = (u) => Math.sin(Math.PI * u) ** 0.4; // Keeps the corners clear.
-  const noise = (n) => {
-    const x = Math.sin(n * 127.1) * 43758.5453;
-    return x - Math.floor(x);
-  };
-  function fade(depth, color) {
-    const fill = ctx.createLinearGradient(0, 0, 0, depth);
-    fill.addColorStop(0, color);
-    fill.addColorStop(1, "transparent");
-    return fill;
-  }
-  function trace(length, spacing, height) {
-    const steps = Math.max(24, Math.round(length / spacing));
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    for (let s = 0; s <= steps; s += 1) ctx.lineTo((s / steps) * length, height(s / steps));
-  }
-
   // Constellation: one closed loop round the window, drawn as three ribbons.
   // `soft` is the levels smoothed again, in time and across neighbouring bands.
   const soft = new Array(BANDS).fill(0);
@@ -337,44 +309,6 @@
     band(0, 1);
   }
 
-  const EDGES = {
-    // Cinematic Glass: slow curtains of light, like an aurora.
-    cinema(length, depth, time, colors, seed) {
-      const bass = (levels[0] + levels[1] + levels[2] + levels[3]) / 4;
-      colors.forEach((color, layer) => {
-        trace(length, 24, (u) => {
-          const sway = 0.6 + 0.4 * Math.sin(u * 9 + time * (layer ? -1.3 : 0.9) + seed * 2 + layer * 3);
-          return (bass * 0.6 + at(u) * 0.4) ** 2 * depth * 1.5 * sway * taper(u);
-        });
-        ctx.lineTo(length, 0);
-        ctx.globalAlpha = 0.22;
-        ctx.fillStyle = fade(depth, color);
-        ctx.fill();
-      });
-    },
-    // Kinetic Stardust: sparks thrown inwards by the sound.
-    stardust(length, depth, time, colors, seed) {
-      const count = Math.round(length / 9);
-      for (let i = 0; i < count; i += 1) {
-        const n = i + seed * 1000;
-        const u = (i + noise(n)) / count;
-        const level = at(u) ** 2;
-        const life = (time * (0.5 + noise(n + 1)) + noise(n + 2)) % 1;
-        ctx.globalAlpha = (1 - life) * Math.min(0.25 + level * 1.5, 1);
-        ctx.fillStyle = noise(n + 3) > 0.75 ? "#fff" : colors[i % 2];
-        const size = 0.8 + level * 3.5 * noise(n + 4);
-        ctx.beginPath();
-        ctx.arc(u * length, 2 + life * level * depth * 2 * taper(u), size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    },
-    // Kinetic Stage, Luna and Rainy Night keep the screen's edge clean.
-    kinetic() {},
-    luna() {},
-    // Rainy Night: nothing round the pane, the rain is enough.
-    rainy() {},
-  };
-
   function draw(now) {
     frame = 0;
     const theme = document.body.dataset.theme;
@@ -402,26 +336,17 @@
     }
     const depth = Math.min(w, h) * 0.1;
     const time = now / 1000;
-    const edge = EDGES[theme];
     if (theme === "halo") arc(w, h, now, window.VinylStage ?? window.VinylAccent);
-    else if (!edge) {
+    else {
       smooth(now);
       liquid(w, h, depth, time, window.VinylAccent);
     }
-    for (const [x, y, turn, length] of [[0, 0, 0, w], [w, 0, 1, h], [w, h, 2, w], [0, h, 3, h]]) {
-      if (!edge) break;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate((turn * Math.PI) / 2);
-      edge(length, depth, time, window.VinylAccent, turn);
-      ctx.restore();
-    }
     ctx.globalAlpha = 1;
-    // In silence the loop keeps drifting, slowly; the other edges stand still, and only the
+    // In silence the loop keeps drifting, slowly; Halo's arc stands still, and only the
     // sound is listened for. Redrawing at every refresh costs a lot.
     if (heard.some((level) => level > 0) || levels.some((level) => level > 0.004)) {
       frame = requestAnimationFrame(draw);
-    } else if (!edge && theme !== "halo") {
+    } else if (theme !== "halo") {
       clearTimeout(rest);
       rest = setTimeout(wake, 50);
     } else {

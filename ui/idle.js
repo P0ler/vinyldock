@@ -1,4 +1,4 @@
-// Marks the page idle so Kinetic Stardust can hide its controls.
+// Marks the page idle so a theme and the window can hide their controls.
 (() => {
   const IDLE_MS = 3000;
   let timer = 0;

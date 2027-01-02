@@ -168,7 +168,6 @@
 html body.lv-open[data-theme] main { opacity: 1 !important; pointer-events: auto !important; }
 html body.lv-open #tb-buttons { opacity: 1 !important; pointer-events: auto !important; }
 html body.lv-open { cursor: auto !important; }
-body.lv-open .vd-side { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   #lp, #lp .lp-line { transition: none; }

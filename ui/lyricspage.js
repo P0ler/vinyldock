@@ -9,8 +9,6 @@
   const STORAGE_KEY = "vinyldock:lyricspage";
   // In the order of the theme cards in themes.js.
   const THEMES = [
-    ["cinema", "Cinematic"],
-    ["stardust", "Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic"],
     ["luna", "Luna"],

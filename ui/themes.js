@@ -2,8 +2,6 @@
 // VinylScenes. Each theme's sound edge is in wave.js.
 (() => {
   const THEMES = [
-    ["cinema", "Cinematic Glass"],
-    ["stardust", "Kinetic Stardust"],
     ["constellation", "Constellation"],
     ["kinetic", "Kinetic Stage"],
     ["luna", "Luna"],
@@ -11,7 +9,7 @@
     ["halo", "Halo"],
   ];
   // Themes with moving words or light run at about 60 frames a second, the rest at 30.
-  const SMOOTH = new Set(["kinetic", "cinema", "constellation", "luna", "rainy", "halo"]);
+  const SMOOTH = new Set(["kinetic", "constellation", "luna", "rainy", "halo"]);
 
   const STORAGE_KEY = "vinyldock:look:2";
   const scenes = window.VinylScenes || {};
@@ -64,9 +62,6 @@
       lines("M22 8v20M138 40v26M118 6v14M30 52v12", "#dce6ff55", 1.5) + lines("M22 31h0M138 70h0M62 76h0M128 22h0", "#dce6ff99", 3),
     luna: fill("#1b1b20") + lines("M-6 70C40 40 90 96 166 58", "#ffffff1f", 16) + lines("M24 38h52M34 54h32", "#fff", 8) +
       lines("M126 45h0", "#ffffff55", 46) + lines("M126 45h0", "#2a2a30", 36),
-    cinema: fill("#0d0b12") + lines("M34 38h92", "#fff", 8) + lines("M50 54h38", "#fff", 8) + lines("M96 54h14", "#ffffff55", 8),
-    stardust: fill("#241a2a") + lines("M22 20h0M48 66h0M70 14h0M120 24h0M136 62h0M100 72h0M18 52h0M144 36h0", "#fff", 2.5) +
-      lines("M56 46h48", "#fff", 11) + lines("M66 26h28", "#ffffff66", 6),
     constellation: fill("#101a3c") + lines("M26 62L58 34L96 56L134 26", "#cfe0ff", 1.2) +
       lines("M26 62h0M58 34h0M96 56h0M134 26h0", "#fff", 5) + lines("M42 22h20M102 70h22", "#fff", 6),
     kinetic: fill("#5a2c14") + lines("M42 50h70", "#f26a1b", 22, 'transform="translate(-4 4)"') + lines("M42 50h70", "#f6f4f1", 22) +

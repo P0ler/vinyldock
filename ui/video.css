@@ -15,7 +15,7 @@
 
 /* Themes paint their scenes opaque: screen lets the video show through the
    dark parts and keeps the bright ones. */
-body.vd-has-video :is(#vd-scene, #sd-canvas) { mix-blend-mode: screen; }
+body.vd-has-video #vd-scene { mix-blend-mode: screen; }
 
 #vd-video-status { margin-top: 6px; font-size: 0.75rem; color: #d5d2e0; }
 #vd-video-status:empty { display: none; }
